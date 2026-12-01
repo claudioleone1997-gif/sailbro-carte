@@ -1,3 +1,11 @@
 # Documenti ufficiali delle aree marine protette (una riga: nome-file URL)
 egadi-regolamento-dm-2010.pdf https://www.mase.gov.it/sites/default/files/dm_01_06_2010_amp_egadi.pdf
 egadi-sito.html https://www.ampisoleegadi.it/
+egadi-zonazione.html https://www.ampisoleegadi.it/index.php/zonazione/
+egadi-campi-boe.html https://www.ampisoleegadi.it/index.php/campi-boe/
+egadi-come-funziona.html https://www.ampisoleegadi.it/index.php/come-funziona/
+egadi-boe-2025.html https://www.ampisoleegadi.it/index.php/2025/07/18/attive-le-prime-boe-di-ormeggio/
+egadi-moduli.html https://www.ampisoleegadi.it/index.php/moduli-e-istanze/
+egadi-normativa.html https://www.ampisoleegadi.it/index.php/normativa/
+egadi-contatti.html https://www.ampisoleegadi.it/index.php/contatti/
+egadi-siti-immersione.html https://www.ampisoleegadi.it/index.php/siti-di-immersione/
