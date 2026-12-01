@@ -1,0 +1,38 @@
+name: Documenti aree protette
+
+# Scarica i documenti ufficiali delle aree marine protette (decreti, regolamenti, disciplinari) elencati in
+# docs/fonti.txt e ne salva il testo sul ramo "documenti", per costruire il portolano delle aree di SailBro.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 3 * *"
+  push:
+    paths: ["docs/fonti.txt", ".github/workflows/documenti.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  scarica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q poppler-utils
+      - name: Scarica e converti in testo
+        run: |
+          mkdir -p out
+          grep -v '^#' docs/fonti.txt | while read -r name url; do
+            [ -z "$name" ] && continue
+            curl -sSfL -m 120 --retry 2 -A "Mozilla/5.0 (SailBro)" -o "out/$name" "$url" && echo "ok $name $(wc -c < out/$name)" || echo "fail $name"
+            case "$name" in *.pdf) pdftotext -layout "out/$name" "out/${name%.pdf}.txt" || true ;; esac
+          done
+          (cd out && sha256sum * > checksum.txt)
+          ls -la out
+      - name: Pubblica sul ramo documenti
+        run: |
+          cd out
+          git init -q -b documenti
+          git config user.name "sailbro-docs-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "Documenti $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" documenti

@@ -1,0 +1,3 @@
+# Documenti ufficiali delle aree marine protette (una riga: nome-file URL)
+egadi-regolamento-dm-2010.pdf https://www.mase.gov.it/sites/default/files/dm_01_06_2010_amp_egadi.pdf
+egadi-sito.html https://www.ampisoleegadi.it/
