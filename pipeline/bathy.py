@@ -41,20 +41,25 @@ land = land_all.intersection(frame.buffer(0.02, join_style=2))
 
 LEVELS = [2, 5, 10, 20, 50, 100, 200, 500, 1000]
 TOL = [0.004, 0.0012, 0.0004, 0.00015]
+# Riempimenti (terra e fasce azzurre) un poco oltre il bordo: il disegno li taglia sul bordo del quadrato allineato
+# ai pixel, così tra quadrati vicini non resta il filo chiaro dell'antialiasing. Le linee restano sul quadrato.
+OVER = 0.004
+wframe = frame.buffer(OVER, join_style=2)
+lines_of = lambda g: [x for x in getattr(g, "geoms", [g]) if x.geom_type == "LineString" and len(x.coords) >= 2]
 contours, shallower = {}, {}
 for L in LEVELS:
-    lines = []
+    wide_lines = []
     if D.max() >= L:
         for cs in measure.find_contours(DP, L):
             if len(cs) < 4: continue
-            g = LineString([(lon(c), lat(r)) for r, c in cs]).intersection(frame)
-            lines += [x for x in getattr(g, "geoms", [g]) if x.geom_type == "LineString" and len(x.coords) >= 2]
+            wide_lines += lines_of(LineString([(lon(c), lat(r)) for r, c in cs]).intersection(wframe))
     per_lines, per_polys = [], []
     for tol in TOL:
-        ls = [l.simplify(tol) for l in lines]
-        ls = [l for l in ls if l.length > tol * 4]
-        per_lines.append([[[r5(y), r5(x)] for x, y in l.coords] for l in ls])
-        faces = polygonize(unary_union(ls + [frame.exterior]))
+        wl = [l.simplify(tol) for l in wide_lines]
+        wl = [l for l in wl if l.length > tol * 4]
+        # linee disegnate = stesse linee semplificate dei bordi delle fasce, tagliate sul quadrato
+        per_lines.append([[[r5(y), r5(x)] for x, y in x.coords] for l in wl for x in lines_of(l.intersection(frame))])
+        faces = polygonize(unary_union(wl + [wframe.exterior]))
         per_polys.append(unary_union([f for f in faces if depth_at(f.representative_point().y, f.representative_point().x) < L]))
     if any(per_lines): contours[str(L)] = per_lines
     shallower[L] = per_polys
@@ -71,7 +76,7 @@ for lo_, hi in [(0, 2), (2, 5), (5, 10), (10, 20)]:
     bands[f"{lo_}-{hi}"] = [rings(shallower[hi][i] if lo_ == 0 else shallower[hi][i].difference(shallower[lo_][i])) for i in range(4)]
 
 # Terra (riempimento) e linea di costa (solo la costa vera, non il bordo del quadrato).
-land_in = land.intersection(frame)
+land_in = land.intersection(wframe)
 land_lod = [rings(land_in, 0.003, 4e-6), rings(land_in, 0.0008, 4e-7), rings(land_in, 0.0002), rings(land_in, 0.00004)]
 coast_lod = []
 # La costa si semplifica su un ritaglio poco più largo del quadrato (che fonde anche i tasselli dei poligoni OSM) e
