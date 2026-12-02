@@ -5,9 +5,43 @@ set -euo pipefail
 OUT="$1"; W="$2"; S="$3"; E="$4"; N="$5"
 mkdir -p "$OUT" pbf
 GF=https://download.geofabrik.de
+FR=http://download.openstreetmap.fr/extracts
+# Riserva su openstreetmap.fr (solo Italia e Francia): se Geofabrik non risponde si scaricano le singole regioni.
+fr_regions() {
+  case "$1" in
+    europe/italy/isole) echo "europe/italy/sicilia europe/italy/sardegna" ;;
+    europe/italy/sud) echo "europe/italy/abruzzo europe/italy/molise europe/italy/campania europe/italy/puglia europe/italy/basilicata europe/italy/calabria" ;;
+    europe/italy/centro) echo "europe/italy/toscana europe/italy/umbria europe/italy/marche europe/italy/lazio" ;;
+    europe/italy/nord-est) echo "europe/italy/veneto europe/italy/friuli_venezia_giulia europe/italy/emilia_romagna europe/italy/trentino_alto_adige" ;;
+    europe/italy/nord-ovest) echo "europe/italy/liguria europe/italy/piemonte europe/italy/lombardia europe/italy/valle_aosta" ;;
+    europe/france/corse) echo "europe/france/corse" ;;
+    europe/france/provence-alpes-cote-d-azur) echo "europe/france/provence_alpes_cote_d_azur" ;;
+  esac
+}
+# Un file, con tentativi distanziati (30 s, 60 s, 120 s, 240 s): mai raffiche di richieste sui server delle fonti.
+fetch() { # url destinazione
+  for wait in ${FETCH_WAITS:-30 60 120 240} 0; do
+    curl -sSfL --speed-limit 100000 --speed-time 90 -o "$2.tmp" "$1" && mv "$2.tmp" "$2" && return 0
+    rm -f "$2.tmp"; [ "$wait" -gt 0 ] && { echo "riprovo tra ${wait}s: $1"; sleep "$wait"; }
+  done
+  return 1
+}
+get_region() { # percorso Geofabrik
+  local p="$1" f="pbf/$(echo $1 | tr '/' '-').osm.pbf"
+  if fetch "$GF/$p-latest.osm.pbf" "$f"; then echo "ok $p $(du -h $f | cut -f1)"; return 0; fi
+  local alt; alt=$(fr_regions "$p")
+  [ -z "$alt" ] && { echo "MANCANTE $p (Geofabrik non risponde, nessuna riserva)"; return 1; }
+  echo "Geofabrik non risponde per $p: uso openstreetmap.fr"
+  for r in $alt; do
+    local g="pbf/fr-$(echo $r | tr '/' '-').osm.pbf"
+    [ -s "$g" ] && [ -n "$(find "$g" -mtime -25)" ] && continue
+    fetch "$FR/$r-latest.osm.pbf" "$g" || { echo "MANCANTE $r"; return 1; }
+    echo "ok (riserva) $r $(du -h $g | cut -f1)"
+  done
+}
+NEEDED=()
 for p in europe/italy/isole europe/italy/sud europe/italy/centro europe/italy/nord-est europe/italy/nord-ovest europe/malta europe/croatia europe/slovenia europe/montenegro europe/albania europe/bosnia-herzegovina \
          europe/france/corse europe/france/provence-alpes-cote-d-azur africa/tunisia europe/greece; do
-  f="pbf/$(echo $p | tr '/' '-').osm.pbf"
   # solo i Paesi che toccano l'area richiesta (bbox approssimati)
   case "$p" in
     europe/greece) awk "BEGIN{exit !($E > 19.3 && $S < 40.0)}" || continue ;;
@@ -22,14 +56,35 @@ for p in europe/italy/isole europe/italy/sud europe/italy/centro europe/italy/no
     europe/italy/nord-est) awk "BEGIN{exit !($W < 13.95 && $E > 9.1 && $S < 47.1 && $N > 43.7)}" || continue ;;
     europe/italy/nord-ovest) awk "BEGIN{exit !($W < 10.7 && $E > 6.6 && $S < 46.7 && $N > 43.7)}" || continue ;;
   esac
-  # già scaricato questo mese (cache di GitHub Actions): non si riscarica
-  if [ -s "$f" ] && [ -n "$(find "$f" -mtime -25)" ]; then echo "in cache $p"; continue; fi
-  ( for try in 1 2 3; do curl -sSfL --retry 3 --speed-limit 100000 --speed-time 90 -o "$f.tmp" "$GF/$p-latest.osm.pbf" && mv "$f.tmp" "$f" && break; echo "riprovo $p"; done; echo "ok $p $(du -h $f | cut -f1) $(date +%T)" ) &
+  NEEDED+=("$p")
 done
-wait  # i download vanno in parallelo (Geofabrik limita la velocità per connessione)
+# Già scaricati questo mese (cache di GitHub Actions), da Geofabrik o con la riserva completa: non si riscaricano.
+have() {
+  local f="pbf/$(echo $1 | tr '/' '-').osm.pbf"
+  [ -s "$f" ] && [ -n "$(find "$f" -mtime -25)" ] && return 0
+  local alt; alt=$(fr_regions "$1"); [ -z "$alt" ] && return 1
+  for r in $alt; do local g="pbf/fr-$(echo $r | tr '/' '-').osm.pbf"; { [ -s "$g" ] && [ -n "$(find "$g" -mtime -25)" ]; } || return 1; done
+}
+TODO=()
+for p in "${NEEDED[@]}"; do if have "$p"; then echo "in cache $p"; else TODO+=("$p"); fi; done
+# Al massimo 3 download insieme.
+printf '%s\n' "${TODO[@]}" | grep . | xargs -r -P 3 -I{} bash -c "$(declare -f fetch fr_regions get_region); GF=$GF FR=$FR FETCH_WAITS=\"${FETCH_WAITS:-30 60 120 240}\" get_region {}" || true
+# Controllo finale: senza tutti gli estratti la carta sarebbe incompleta, quindi ci si ferma.
+missing=0
+for p in "${NEEDED[@]}"; do have "$p" || { echo "ERRORE: estratto mancante $p"; missing=1; }; done
+[ "$missing" = 0 ] || exit 1
+# Con la riserva usata, il file Geofabrik vecchio della stessa zona non serve: si usa solo il più recente.
+for p in "${NEEDED[@]}"; do
+  f="pbf/$(echo $p | tr '/' '-').osm.pbf"; alt=$(fr_regions "$p")
+  if [ -n "$alt" ] && [ -s "pbf/fr-$(echo ${alt%% *} | tr '/' '-').osm.pbf" ] && [ -s "$f" ] && [ -z "$(find "$f" -mtime -25)" ]; then rm -f "$f"; fi
+done
 ls -la pbf
 mkdir -p box
-for f in pbf/*.osm.pbf; do osmium extract --overwrite -b "$W,$S,$E,$N" -s smart "$f" -o "box/$(basename ${f%.osm.pbf}).pbf"; done
+for p in "${NEEDED[@]}"; do
+  f="pbf/$(echo $p | tr '/' '-').osm.pbf"
+  if [ -s "$f" ] && [ -n "$(find "$f" -mtime -25)" ]; then files="$f"; else files=$(for r in $(fr_regions "$p"); do echo "pbf/fr-$(echo $r | tr '/' '-').osm.pbf"; done); fi
+  for x in $files; do osmium extract --overwrite -b "$W,$S,$E,$N" -s smart "$x" -o "box/$(basename ${x%.osm.pbf}).pbf"; done
+done
 osmium merge --overwrite box/*.pbf -o area.osm.pbf && rm -rf box
 echo "estrazione $(date +%T)"
 # 1) Mare e segnalamenti, isole, coste, aree protette: in tutto il riquadro.
