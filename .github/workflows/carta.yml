@@ -36,7 +36,7 @@ jobs:
           echo "area $AREA: $W $S $E $N"
       - name: Terre emerse (poligoni OpenStreetMap)
         run: |
-          curl -sSfL --retry 3 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+          curl -sSfL --retry 3 --speed-limit 200000 --speed-time 60 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
           unzip -q land.zip && rm land.zip
           ogr2ogr -f GeoJSONSeq -spat $(python3 -c "print($W-0.4,$S-0.4,$E+0.4,$N+0.4)") land.geojsonseq land-polygons-split-4326/land_polygons.shp
           rm -rf land-polygons-split-4326

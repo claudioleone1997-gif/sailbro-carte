@@ -22,7 +22,7 @@ for p in europe/italy/isole europe/italy/sud europe/italy/centro europe/italy/no
     europe/italy/nord-est) awk "BEGIN{exit !($W < 13.95 && $E > 9.1 && $S < 47.1 && $N > 43.7)}" || continue ;;
     europe/italy/nord-ovest) awk "BEGIN{exit !($W < 10.7 && $E > 6.6 && $S < 46.7 && $N > 43.7)}" || continue ;;
   esac
-  curl -sSfL --retry 3 -o "$f" "$GF/$p-latest.osm.pbf" && echo "ok $p $(du -h $f | cut -f1)"
+  for try in 1 2 3; do curl -sSfL --retry 3 --speed-limit 200000 --speed-time 60 -o "$f" "$GF/$p-latest.osm.pbf" && break; echo "riprovo $p"; done; echo "ok $p $(du -h $f | cut -f1)"
 done
 for f in pbf/*.osm.pbf; do osmium extract --overwrite -b "$W,$S,$E,$N" -s smart "$f" -o "${f%.osm.pbf}.box.pbf"; done
 osmium merge --overwrite pbf/*.box.pbf -o area.osm.pbf
