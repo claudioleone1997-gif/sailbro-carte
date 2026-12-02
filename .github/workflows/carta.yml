@@ -76,10 +76,13 @@ jobs:
           mkdir -p ../work/tif
           xargs -P 4 -I{} sh -c 'a=$(python3 fetch_bathy.py ../work {}) && echo "{} $a"' < ../cells.txt > ../work/tif/index.txt
           echo "griglie: $(wc -l < ../work/tif/index.txt)"
+      # Un solo archivio: alcuni nomi di file EMODnet contengono «:», non ammesso negli artifact.
+      - name: Impacchetta i dati
+        run: tar -cf dati.tar -C work . && du -h dati.tar
       - uses: actions/upload-artifact@v4
         with:
           name: dati
-          path: work
+          path: dati.tar
           retention-days: 3
           compression-level: 0
 
@@ -100,7 +103,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dati
-          path: work
+          path: .
+      - name: Estrai i dati
+        run: mkdir -p work && tar -xf dati.tar -C work && rm dati.tar
       - name: Quadrati del blocco
         run: |
           read W S E N < <(cd pipeline && python3 area.py "${{ matrix.b.area }}")
@@ -158,7 +163,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dati
-          path: dati
+          path: .
+      - name: Estrai i dati
+        run: mkdir -p dati && tar -xf dati.tar -C dati ./cells.json && (tar -xf dati.tar -C dati ./overview.json 2>/dev/null || true) && rm dati.tar
       - name: Unisci i blocchi
         run: |
           mkdir -p work/bathy work/feat
