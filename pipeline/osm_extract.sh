@@ -5,9 +5,9 @@ set -euo pipefail
 OUT="$1"; W="$2"; S="$3"; E="$4"; N="$5"
 mkdir -p "$OUT" pbf
 GF=https://download.geofabrik.de
-for p in europe/italy europe/malta europe/croatia europe/slovenia europe/montenegro europe/albania europe/bosnia-herzegovina \
+for p in europe/italy/isole europe/italy/sud europe/italy/centro europe/italy/nord-est europe/italy/nord-ovest europe/malta europe/croatia europe/slovenia europe/montenegro europe/albania europe/bosnia-herzegovina \
          europe/france/corse europe/france/provence-alpes-cote-d-azur africa/tunisia europe/greece; do
-  f="pbf/$(basename $p).osm.pbf"
+  f="pbf/$(echo $p | tr '/' '-').osm.pbf"
   # solo i Paesi che toccano l'area richiesta (bbox approssimati)
   case "$p" in
     europe/greece) awk "BEGIN{exit !($E > 19.3 && $S < 40.0)}" || continue ;;
@@ -16,7 +16,11 @@ for p in europe/italy europe/malta europe/croatia europe/slovenia europe/montene
     europe/france/*) awk "BEGIN{exit !($N > 41.3 && $W < 10.0)}" || continue ;;
     europe/croatia|europe/slovenia|europe/bosnia-herzegovina) awk "BEGIN{exit !($E > 13.4 && $N > 42.3)}" || continue ;;
     europe/montenegro|europe/albania) awk "BEGIN{exit !($E > 18.4 && $N > 39.6)}" || continue ;;
-    europe/italy) awk "BEGIN{exit !($E > 6.6 && $W < 18.6)}" || continue ;;
+    europe/italy/isole) awk "BEGIN{exit !($W < 15.8 && $E > 8.0 && $S < 41.4 && $N > 35.4)}" || continue ;;
+    europe/italy/sud) awk "BEGIN{exit !($W < 18.6 && $E > 13.0 && $S < 42.9 && $N > 37.8)}" || continue ;;
+    europe/italy/centro) awk "BEGIN{exit !($W < 14.0 && $E > 9.6 && $S < 44.5 && $N > 41.1)}" || continue ;;
+    europe/italy/nord-est) awk "BEGIN{exit !($W < 13.95 && $E > 9.1 && $S < 47.1 && $N > 43.7)}" || continue ;;
+    europe/italy/nord-ovest) awk "BEGIN{exit !($W < 10.7 && $E > 6.6 && $S < 46.7 && $N > 43.7)}" || continue ;;
   esac
   curl -sSfL --retry 3 -o "$f" "$GF/$p-latest.osm.pbf" && echo "ok $p $(du -h $f | cut -f1)"
 done
