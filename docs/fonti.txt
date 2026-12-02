@@ -39,3 +39,9 @@ mase-aree-marine-protette.html https://www.mase.gov.it/pagina/aree-marine-protet
 wiki-it-aree-marine-protette.html https://it.wikipedia.org/wiki/Aree_marine_protette_italiane
 wiki-en-mpa-italy.html https://en.wikipedia.org/wiki/List_of_Marine_Protected_Areas_of_Italy
 sicilia-aree-marine-protette.html https://regione.sicilia.it/istituzioni/regione/strutture-regionali/assessorato-territorio-ambiente/dipartimento-ambiente/aree-marine-protette
+torre-guaceto-regolamento-dm-2009.pdf https://www.mase.gov.it/sites/default/files/dm_26_01_2009_amp_torre_guaceto_regolamento.pdf
+tremiti-bozza-regolamento.pdf https://www.parcogargano.it/upload/parcodelgargano/gestionedocumentale/BozzaregolamentoAMPIsoleTremiti_784_3090.pdf?ID=3090
+ventotene-istitutivo-dm-1997.pdf https://mase.gov.it/sites/default/files/dm_12_12_1997_amp_ventotene.pdf
+ustica-regolamento-dm-1990.pdf https://mase.gov.it/sites/default/files/dm_30_08_1990_regolamento_amp_ustica.pdf
+regno-nettuno-regolamento-dm-2009.pdf https://www.minambiente.it/sites/default/files/dm_30_07_2009_amp_regno_nettuno.pdf
+castellabate-dm-2009.pdf https://mase.gov.it/sites/default/files/dm_28_07_2009_220_amp_castellabate.pdf
