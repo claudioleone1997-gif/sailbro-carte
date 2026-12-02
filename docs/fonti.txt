@@ -46,3 +46,7 @@ ustica-regolamento-dm-1990.pdf https://mase.gov.it/sites/default/files/dm_30_08_
 regno-nettuno-regolamento-dm-2009.pdf https://www.minambiente.it/sites/default/files/dm_30_07_2009_amp_regno_nettuno.pdf
 castellabate-dm-2009.pdf https://mase.gov.it/sites/default/files/dm_28_07_2009_220_amp_castellabate.pdf
 plemmirio-istitutivo-dm-2004.pdf https://mase.gov.it/sites/default/files/dm_15_09_2004_amp_plemmirio.pdf
+capo-rizzuto-dm-2002.pdf https://mase.gov.it/sites/default/files/dm_19_02_2002_amp_capo_rizzuto.pdf
+baia-istitutivo-dm-2002.pdf https://www.mase.gov.it/sites/default/files/dm_07_08_2002_amp_baia.pdf
+gaiola-istitutivo.pdf https://faolex.fao.org/docs/pdf/ita154816.pdf
+miramare-istitutivo-1986.pdf https://faolex.fao.org/docs/pdf/ita34097.pdf
