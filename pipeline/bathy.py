@@ -74,10 +74,14 @@ for lo_, hi in [(0, 2), (2, 5), (5, 10), (10, 20)]:
 land_in = land.intersection(frame)
 land_lod = [rings(land_in, 0.003, 4e-6), rings(land_in, 0.0008, 4e-7), rings(land_in, 0.0002), rings(land_in, 0.00004)]
 coast_lod = []
-inner = frame.exterior.buffer(1e-7)
+# La costa si semplifica su un ritaglio poco più largo del quadrato (che fonde anche i tasselli dei poligoni OSM) e
+# solo dopo si taglia sul quadrato: semplificando la terra già ritagliata, il bordo del quadrato si "piegava" e
+# compariva come linea di costa lungo i confini tra quadrati.
+wide = land  # già ritagliata con 0,02° di margine (vedi sopra)
 for tol in (0.003, 0.0008, 0.0002, 0.00004):
-    c = land_in.simplify(tol, preserve_topology=True).boundary.difference(inner)
-    coast_lod.append([[[r5(y), r5(x)] for x, y in p.coords] for p in getattr(c, "geoms", [c]) if p.geom_type == "LineString" and len(p.coords) >= 2])
+    b = wide.simplify(tol, preserve_topology=True).boundary if not wide.is_empty else None
+    c = b.intersection(frame) if b is not None else None
+    coast_lod.append([] if c is None else [[[r5(y), r5(x)] for x, y in p.coords] for p in getattr(c, "geoms", [c]) if p.geom_type == "LineString" and len(p.coords) >= 2])
 
 # Scandagli: fitti vicino alla costa (blocchi ~350 m), radi al largo (~900 m); il punto più basso del blocco.
 rh, rw = raw.shape
