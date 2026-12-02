@@ -1,0 +1,70 @@
+name: Carta nautica
+
+# Costruisce la carta nautica SailBro a quadrati da mezzo grado (fondali EMODnet, costa e oggetti OpenStreetMap/
+# OpenSeaMap, habitat e zone EMODnet, avvistamenti OBIS/GBIF, nomi GeoNames) e la pubblica su GitHub Pages
+# (ramo gh-pages), da dove l'app SailBro la scarica sul telefono. Ogni mese tutto il riquadro; a mano un settore.
+on:
+  workflow_dispatch:
+    inputs:
+      area:
+        description: "Settore (es. sicilia), «tutto» o «prova-egadi»"
+        default: "prova-egadi"
+  schedule:
+    - cron: "41 2 4 * *"
+
+permissions:
+  contents: write
+
+concurrency: { group: carta, cancel-in-progress: false }
+
+jobs:
+  carta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strumenti
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q osmium-tool gdal-bin jq unzip
+          pip install -q shapely numpy pillow scikit-image scipy
+          df -h . | tail -1
+      - name: Area
+        run: |
+          AREA="${{ github.event.inputs.area || 'tutto' }}"
+          read W S E N < <(cd pipeline && python3 area.py "$AREA")
+          { echo "AREA=$AREA"; echo "W=$W"; echo "S=$S"; echo "E=$E"; echo "N=$N"; echo "VERSION=$(date -u +%Y-%m-%d)"; } >> "$GITHUB_ENV"
+          echo "area $AREA: $W $S $E $N"
+      - name: Terre emerse (poligoni OpenStreetMap)
+        run: |
+          curl -sSfL --retry 3 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+          unzip -q land.zip && rm land.zip
+          ogr2ogr -f GeoJSONSeq -spat $(python3 -c "print($W-0.4,$S-0.4,$E+0.4,$N+0.4)") land.geojsonseq land-polygons-split-4326/land_polygons.shp
+          rm -rf land-polygons-split-4326
+          cd pipeline && python3 land.py ../land.geojsonseq ../work $W $S $E $N
+      - name: OpenStreetMap e OpenSeaMap
+        run: bash pipeline/osm_extract.sh osm $(python3 -c "print($W-0.3,$S-0.3,$E+0.3,$N+0.3)") && rm -rf pbf area.osm.pbf filtered.osm.pbf
+      - name: EMODnet, specie, GeoNames
+        continue-on-error: true
+        run: bash pipeline/fetch_data.sh data $W $S $E $N
+      - name: Fondali per quadrato
+        run: |
+          cd pipeline
+          python3 -c "import json;print('\n'.join(json.load(open('../work/cells.json'))))" > ../cells.txt
+          echo "quadrati: $(wc -l < ../cells.txt)"
+          xargs -P 4 -I{} sh -c 'a=$(python3 fetch_bathy.py ../work {}) && python3 bathy.py ../work {} $a 2>&1 | tail -1' < ../cells.txt
+      - name: Oggetti della carta per quadrato
+        run: cd pipeline && python3 osm.py ../work ../osm/osm.geojsonseq && rm -f ../osm/osm.geojsonseq
+      - name: Habitat, zone, pesca, nomi
+        run: cd pipeline && python3 env.py ../work ../data 2>&1 | grep -v Deprecat | tail -40
+      - name: Pubblica su GitHub Pages
+        run: |
+          git fetch -q origin gh-pages && git worktree add -q site origin/gh-pages || { mkdir -p site; }
+          cd pipeline && python3 assemble.py ../work ../site "$VERSION" && cd ../site
+          touch .nojekyll
+          cp ../README.md README.md 2>/dev/null || true
+          rm -rf .git 2>/dev/null; git init -q -b gh-pages
+          git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
+          git config http.postBuffer 524288000
+          git add -A && git commit -q -m "Carta $VERSION ($AREA)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
+          du -sh . && ls cells | wc -l
