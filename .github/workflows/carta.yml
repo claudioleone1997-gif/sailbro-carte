@@ -73,6 +73,7 @@ jobs:
           cd pipeline
           python3 -c "import json;print('\n'.join(json.load(open('../work/cells.json'))))" > ../cells.txt
           echo "quadrati: $(wc -l < ../cells.txt)"
+          mkdir -p ../work/tif
           xargs -P 4 -I{} sh -c 'a=$(python3 fetch_bathy.py ../work {}) && echo "{} $a"' < ../cells.txt > ../work/tif/index.txt
           echo "griglie: $(wc -l < ../work/tif/index.txt)"
       - uses: actions/upload-artifact@v4
