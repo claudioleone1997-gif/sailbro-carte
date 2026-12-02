@@ -42,6 +42,10 @@ jobs:
           rm -rf land-polygons-split-4326
           cd pipeline && python3 land.py ../land.geojsonseq ../work $W $S $E $N
           python3 band.py ../land.geojsonseq ../band15.geojson ../band2.geojson
+          if [ "$AREA" = "tutto" ]; then
+            mkdir -p ../ne && for f in ne_10m_bathymetry_K_200 ne_10m_bathymetry_J_1000; do curl -sSfL -o ../ne/$f.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/$f.geojson; done
+            python3 overview.py ../land.geojsonseq ../ne ../overview.json
+          fi
       - name: OpenStreetMap e OpenSeaMap
         run: bash pipeline/osm_extract.sh osm $(python3 -c "print($W-0.3,$S-0.3,$E+0.3,$N+0.3)") && rm -rf pbf area.osm.pbf filtered.osm.pbf
       - name: EMODnet, specie, GeoNames
@@ -64,6 +68,7 @@ jobs:
         run: |
           if git fetch -q origin gh-pages; then git worktree add -q site FETCH_HEAD; else mkdir -p site; fi
           cd pipeline && python3 assemble.py ../work ../site "$VERSION" && cd ../site
+          [ -f ../overview.json ] && cp ../overview.json overview.json
           touch .nojekyll
           cp ../README.md README.md 2>/dev/null || true
           rm -rf .git 2>/dev/null; git init -q -b gh-pages
