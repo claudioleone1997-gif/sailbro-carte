@@ -66,8 +66,9 @@ jobs:
       - name: Oggetti della carta per quadrato
         run: |
           cd pipeline
-          for k in 0 1 2 3; do python3 osm.py ../work ../osm/osm.geojsonseq $k 4 & done; wait
-          rm -f ../osm/osm.geojsonseq
+          python3 osm_split.py ../osm/osm.geojsonseq ../osm/cells && rm -f ../osm/osm.geojsonseq
+          for k in 0 1 2 3; do python3 osm.py ../work ../osm/cells $k 4 2>&1 | grep -v Deprecat & done; wait
+          rm -rf ../osm/cells
       - name: Habitat, zone, pesca, nomi
         run: |
           cd pipeline

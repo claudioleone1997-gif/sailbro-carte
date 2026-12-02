@@ -1,7 +1,8 @@
 # OpenStreetMap/OpenSeaMap (GeoJSONSeq esportato da osmium) → oggetti della carta nautica SailBro, smistati nei
 # quadrati in una sola passata. Stessa logica e stesse regole dell'area di prova (Egadi), per tutto il riquadro.
-# Uso: osm.py <lavoro> <osm.geojsonseq[.gz]> [parte di N, es. 0 4]   (servono cells.json e land/*.wkb da land.py)
-import sys, json, gzip, re, os
+# Uso: osm.py <lavoro> <osm.geojsonseq[.gz] | cartella di osm_split.py> [parte di N, es. 0 4]   (servono cells.json e land/*.wkb da land.py)
+# Con la cartella smistata per quadrato ogni processo prende un blocco contiguo di quadrati (contesti calcolati una volta).
+import sys, json, gzip, re, os, glob
 from functools import lru_cache
 from shapely.geometry import shape, Point, box
 from shapely.prepared import prep
@@ -16,7 +17,7 @@ BAND = 0.14        # fascia costiera ~15 km nell'entroterra: strade, cime, punti
 NEAR = 0.05        # ~5 km: vie urbane e strade sterrate
 BUILD = 0.025      # ~2,5 km dalla costa: edifici
 
-@lru_cache(maxsize=48)
+@lru_cache(maxsize=64)
 def ctx(cid):
     land = wkb.loads(open(f"{WORK}/land/{cid}.wkb", "rb").read()).buffer(0)
     coast = land.boundary
@@ -133,10 +134,19 @@ def line(rec, geom, tol, clip=None):
         if ll: put(cid, {"_": "l", **rec, "g": ll})
     per_cell(geom, fn, clip)
 
-op = gzip.open if SRC.endswith(".gz") else open
+def source():
+    if os.path.isdir(SRC):  # quadrati in ordine, divisi in blocchi contigui di dimensione simile tra i processi
+        files = sorted(glob.glob(f"{SRC}/*.jsonl")); sizes = [os.path.getsize(f) for f in files]
+        tot, acc = sum(sizes) or 1, 0
+        for f, z in zip(files, sizes):
+            if min(PARTS - 1, int(PARTS * (acc + z / 2) / tot)) == PART: yield from open(f)
+            acc += z
+    else:
+        op = gzip.open if SRC.endswith(".gz") else open
+        for i, raw in enumerate(op(SRC, "rt")):
+            if i % PARTS == PART: yield raw
 n = 0
-for i, raw in enumerate(op(SRC, "rt")):
-    if i % PARTS != PART: continue
+for raw in source():
     raw = raw.strip().lstrip("\x1e")
     if not raw: continue
     f = json.loads(raw)
