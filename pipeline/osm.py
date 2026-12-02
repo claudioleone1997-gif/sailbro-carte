@@ -145,19 +145,23 @@ def source():
         op = gzip.open if SRC.endswith(".gz") else open
         for i, raw in enumerate(op(SRC, "rt")):
             if i % PARTS == PART: yield raw
-n = 0
-for raw in source():
+n = 0; bad = 0
+def handle(raw):
+    global T, G, P, HOME, n
     raw = raw.strip().lstrip("\x1e")
-    if not raw: continue
+    if not raw: return
     f = json.loads(raw)
     T = f.get("properties") or {}
     try: G = shape(f["geometry"])
-    except Exception: continue
-    if G.is_empty: continue
+    except Exception: return
+    if G.is_empty: return
+    # Poligoni OSM difettosi (bordi che si intrecciano): riparati prima delle operazioni geometriche.
+    if not G.is_valid and G.geom_type in ("Polygon", "MultiPolygon"): G = G.buffer(0)
+    if G.is_empty: return
     P = pt(G)
     HOME = cell_of(P[0], P[1])
     near_cells = [c for c in cells_for_bounds(*G.bounds) if c in CELLS]
-    if not near_cells: continue
+    if not near_cells: return
     n += 1
     c = ctx(HOME) if HOME in CELLS else ctx(near_cells[0])
     t, g = T, G
@@ -242,5 +246,10 @@ for raw in source():
         if lu == "residential" and poly: area({"k": "town"}, g, 0.0001)
         if lu == "salt_pond" and poly: area({"k": "salt"}, g, 0.0001)
     if n % 200000 == 0: print("oggetti", n, file=sys.stderr)
+for raw in source():
+    try: handle(raw)
+    except Exception as e:  # un oggetto OSM difettoso non deve fermare tutto il blocco
+        bad += 1
+        if bad <= 20: print("oggetto saltato:", type(e).__name__, str(e)[:160], file=sys.stderr)
 for cid in list(buf): flush(cid)
-print("oggetti letti", n, file=sys.stderr)
+print("oggetti letti", n, "saltati", bad, file=sys.stderr)
