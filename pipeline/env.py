@@ -246,8 +246,8 @@ def process(cid):
 
     # Oggetti OpenStreetMap/OpenSeaMap del quadrato, poi unione senza doppioni (OSM ha la priorità).
     base = {"points": [], "lines": [], "areas": []}; buildings = []
-    if os.path.exists(f"{WORK}/osm/{cid}.jsonl"):
-        for row in open(f"{WORK}/osm/{cid}.jsonl"):
+    for part in sorted(glob.glob(f"{WORK}/osm/{cid}.*jsonl")):
+        for row in open(part):
             r = json.loads(row); t = r.pop("_")
             {"p": base["points"], "l": base["lines"], "a": base["areas"], "b": buildings}[t].append(r)
     kept = []

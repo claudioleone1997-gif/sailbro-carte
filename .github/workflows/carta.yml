@@ -41,6 +41,7 @@ jobs:
           ogr2ogr -f GeoJSONSeq -spat $(python3 -c "print($W-0.4,$S-0.4,$E+0.4,$N+0.4)") land.geojsonseq land-polygons-split-4326/land_polygons.shp
           rm -rf land-polygons-split-4326
           cd pipeline && python3 land.py ../land.geojsonseq ../work $W $S $E $N
+          python3 band.py ../land.geojsonseq ../band15.geojson ../band2.geojson
       - name: OpenStreetMap e OpenSeaMap
         run: bash pipeline/osm_extract.sh osm $(python3 -c "print($W-0.3,$S-0.3,$E+0.3,$N+0.3)") && rm -rf pbf area.osm.pbf filtered.osm.pbf
       - name: EMODnet, specie, GeoNames
@@ -53,12 +54,15 @@ jobs:
           echo "quadrati: $(wc -l < ../cells.txt)"
           xargs -P 4 -I{} sh -c 'a=$(python3 fetch_bathy.py ../work {}) && python3 bathy.py ../work {} $a 2>&1 | tail -1' < ../cells.txt
       - name: Oggetti della carta per quadrato
-        run: cd pipeline && python3 osm.py ../work ../osm/osm.geojsonseq && rm -f ../osm/osm.geojsonseq
+        run: |
+          cd pipeline
+          for k in 0 1 2 3; do python3 osm.py ../work ../osm/osm.geojsonseq $k 4 & done; wait
+          rm -f ../osm/osm.geojsonseq
       - name: Habitat, zone, pesca, nomi
         run: cd pipeline && python3 env.py ../work ../data 2>&1 | grep -v Deprecat | tail -40
       - name: Pubblica su GitHub Pages
         run: |
-          git fetch -q origin gh-pages && git worktree add -q site origin/gh-pages || { mkdir -p site; }
+          if git fetch -q origin gh-pages; then git worktree add -q site FETCH_HEAD; else mkdir -p site; fi
           cd pipeline && python3 assemble.py ../work ../site "$VERSION" && cd ../site
           touch .nojekyll
           cp ../README.md README.md 2>/dev/null || true

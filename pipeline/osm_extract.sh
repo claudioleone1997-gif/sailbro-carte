@@ -22,18 +22,30 @@ for p in europe/italy europe/malta europe/croatia europe/slovenia europe/montene
 done
 for f in pbf/*.osm.pbf; do osmium extract --overwrite -b "$W,$S,$E,$N" -s smart "$f" -o "${f%.osm.pbf}.box.pbf"; done
 osmium merge --overwrite pbf/*.box.pbf -o area.osm.pbf
+# 1) Mare e segnalamenti, isole, coste, aree protette: in tutto il riquadro.
 osmium tags-filter --overwrite area.osm.pbf \
-  nwr/natural=coastline,peak,cape,bay,rock,reef,shoal,beach,cliff,islet,strait,saddle,volcano,hill,water,wood,scrub,wetland,bare_rock,sand,heath,grassland,cave_entrance,arch,stack \
-  nwr/place nwr/seamark:type nwr/seamark:name \
-  nwr/leisure=marina,slipway,nature_reserve,swimming_area,park,golf_course,stadium,pitch \
-  nwr/man_made=pier,breakwater,groyne,lighthouse,tower,mast,communications_tower,chimney,water_tower,crane,windmill,beacon,cross \
+  nwr/natural=coastline,cape,bay,rock,reef,shoal,beach,cliff,islet,strait,cave_entrance,arch,stack \
+  nwr/place=island,islet nwr/seamark:type nwr/seamark:name \
+  nwr/leisure=marina,slipway,nature_reserve,swimming_area nwr/man_made=pier,breakwater,groyne,lighthouse,beacon \
+  w/route=ferry nwr/landuse=harbour,aquaculture,salt_pond nwr/amenity=ferry_terminal,fuel,dive_centre nwr/sport=scuba_diving nwr/shop=dive \
+  nwr/boundary=protected_area nwr/protect_class nwr/power=cable nwr/submarine nwr/location=underwater nwr/waterway=fuel \
+  nwr/harbour nwr/mooring nwr/anchorage nwr/historic=wreck \
+  -o sea.osm.pbf
+# 2) Terra nella fascia costiera (~15 km): centri, cime, punti cospicui, strade, uso del suolo.
+if [ -f band15.geojson ]; then osmium extract --overwrite -p band15.geojson -s smart area.osm.pbf -o land15.osm.pbf; else cp area.osm.pbf land15.osm.pbf; fi
+osmium tags-filter --overwrite land15.osm.pbf \
+  nwr/natural=peak,hill,volcano,saddle,water,wood,scrub,wetland,bare_rock,sand,heath,grassland nwr/place \
+  nwr/leisure=park,golf_course,stadium,pitch nwr/man_made=tower,mast,communications_tower,chimney,water_tower,crane,windmill,cross \
   w/highway=motorway,trunk,primary,secondary,tertiary,unclassified,residential,living_street,pedestrian,service,track \
-  nwr/building w/railway=rail,narrow_gauge,light_rail nwr/aeroway=aerodrome,runway,apron,helipad w/waterway=river,stream,canal w/route=ferry \
-  nwr/landuse=residential,harbour,aquaculture,industrial,salt_pond,forest,cemetery,commercial,retail,military,quarry,vineyard,orchard,olive_grove,farmyard,greenhouse_horticulture,railway,port,farmland,meadow,allotments \
-  nwr/amenity=place_of_worship,ferry_terminal,fuel,dive_centre nwr/sport=scuba_diving nwr/shop=dive \
-  nwr/boundary=protected_area nwr/protect_class nwr/power=cable,generator nwr/telecom nwr/submarine nwr/location=underwater \
-  nwr/waterway=fuel nwr/historic=castle,tower,fort,lighthouse,monument,church,archaeological_site,ruins,watchtower,wreck \
-  nwr/harbour nwr/mooring nwr/anchorage \
-  -o filtered.osm.pbf
+  w/railway=rail,narrow_gauge,light_rail nwr/aeroway=aerodrome,runway,apron,helipad w/waterway=river,stream,canal \
+  nwr/landuse=residential,industrial,forest,cemetery,commercial,retail,military,quarry,vineyard,orchard,olive_grove,farmyard,greenhouse_horticulture,railway,port,farmland,meadow,allotments \
+  nwr/amenity=place_of_worship nwr/telecom nwr/power=generator \
+  nwr/historic=castle,tower,fort,lighthouse,monument,church,archaeological_site,ruins,watchtower nwr/building=church,cathedral,chapel,tower \
+  -o land.osm.pbf
+# 3) Edifici solo vicino alla costa (~2,5 km).
+if [ -f band2.geojson ]; then osmium extract --overwrite -p band2.geojson -s smart area.osm.pbf -o land2.osm.pbf; else cp area.osm.pbf land2.osm.pbf; fi
+osmium tags-filter --overwrite land2.osm.pbf nwr/building -o buildings.osm.pbf
+osmium merge --overwrite sea.osm.pbf land.osm.pbf buildings.osm.pbf -o filtered.osm.pbf
+rm -f land15.osm.pbf land2.osm.pbf sea.osm.pbf land.osm.pbf buildings.osm.pbf
 osmium export --overwrite filtered.osm.pbf -f geojsonseq -a type,id -x print_record_separator=false -o "$OUT/osm.geojsonseq"
 ls -la "$OUT"

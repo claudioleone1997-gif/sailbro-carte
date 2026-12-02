@@ -1,6 +1,6 @@
 # OpenStreetMap/OpenSeaMap (GeoJSONSeq esportato da osmium) → oggetti della carta nautica SailBro, smistati nei
 # quadrati in una sola passata. Stessa logica e stesse regole dell'area di prova (Egadi), per tutto il riquadro.
-# Uso: osm.py <lavoro> <osm.geojsonseq[.gz]>   (servono <lavoro>/cells.json e <lavoro>/land/*.wkb da land.py)
+# Uso: osm.py <lavoro> <osm.geojsonseq[.gz]> [parte di N, es. 0 4]   (servono cells.json e land/*.wkb da land.py)
 import sys, json, gzip, re, os
 from functools import lru_cache
 from shapely.geometry import shape, Point, box
@@ -9,6 +9,7 @@ from shapely import wkb
 from common import cell_bbox, cell_of, cells_for_bounds, r5
 
 WORK, SRC = sys.argv[1], sys.argv[2]
+PART, PARTS = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) >= 5 else (0, 1)  # lavoro diviso tra più processi
 CELLS = set(json.load(open(f"{WORK}/cells.json")))
 os.makedirs(f"{WORK}/osm", exist_ok=True)
 BAND = 0.14        # fascia costiera ~15 km nell'entroterra: strade, cime, punti cospicui, uso del suolo
@@ -101,7 +102,7 @@ def put(cid, rec):
     buf.setdefault(cid, []).append(rec)
     if len(buf[cid]) >= 2000: flush(cid)
 def flush(cid):
-    with open(f"{WORK}/osm/{cid}.jsonl", "a") as f:
+    with open(f"{WORK}/osm/{cid}.{PART}.jsonl", "a") as f:
         for r in buf.pop(cid, []): f.write(json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n")
 
 T = {}; G = None; HOME = None; P = None
@@ -134,7 +135,8 @@ def line(rec, geom, tol, clip=None):
 
 op = gzip.open if SRC.endswith(".gz") else open
 n = 0
-for raw in op(SRC, "rt"):
+for i, raw in enumerate(op(SRC, "rt")):
+    if i % PARTS != PART: continue
     raw = raw.strip().lstrip("\x1e")
     if not raw: continue
     f = json.loads(raw)
