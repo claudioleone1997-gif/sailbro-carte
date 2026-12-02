@@ -2,7 +2,9 @@ name: Carta nautica
 
 # Costruisce la carta nautica SailBro a quadrati da mezzo grado (fondali EMODnet, costa e oggetti OpenStreetMap/
 # OpenSeaMap, habitat e zone EMODnet, avvistamenti OBIS/GBIF, nomi GeoNames) e la pubblica su GitHub Pages
-# (ramo gh-pages), da dove l'app SailBro la scarica sul telefono. Ogni mese tutto il riquadro; a mano un settore.
+# (ramo gh-pages), da dove l'app SailBro la scarica sul telefono. Tutto il riquadro è diviso in 16 blocchi elaborati
+# in parallelo (ognuno grande circa come l'area di prova); un ultimo job unisce e pubblica. Ogni mese tutto; a mano
+# un settore, «tutto» o «prova-egadi».
 on:
   workflow_dispatch:
     inputs:
@@ -17,23 +19,40 @@ permissions:
 
 concurrency: { group: carta, cancel-in-progress: false }
 
+env:
+  AREA: ${{ github.event.inputs.area || 'tutto' }}
+
 jobs:
-  carta:
+  piano:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    outputs:
+      blocchi: ${{ steps.b.outputs.blocchi }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        run: echo "blocchi=$(cd pipeline && python3 blocks.py "$AREA")" >> "$GITHUB_OUTPUT"
+
+  blocco:
+    needs: piano
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        b: ${{ fromJson(needs.piano.outputs.blocchi) }}
+    name: blocco ${{ matrix.b.name }}
     steps:
       - uses: actions/checkout@v4
       - name: Strumenti
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q osmium-tool gdal-bin jq unzip
           pip install -q shapely numpy pillow scikit-image scipy
-          df -h . | tail -1
       - name: Area
         run: |
-          AREA="${{ github.event.inputs.area || 'tutto' }}"
-          read W S E N < <(cd pipeline && python3 area.py "$AREA")
-          { echo "AREA=$AREA"; echo "W=$W"; echo "S=$S"; echo "E=$E"; echo "N=$N"; echo "VERSION=$(date -u +%Y-%m-%d)"; } >> "$GITHUB_ENV"
-          echo "area $AREA: $W $S $E $N"
+          read W S E N < <(cd pipeline && python3 area.py "${{ matrix.b.area }}")
+          { echo "W=$W"; echo "S=$S"; echo "E=$E"; echo "N=$N"; } >> "$GITHUB_ENV"
+          echo "blocco ${{ matrix.b.name }}: $W $S $E $N"
       - name: Terre emerse (poligoni OpenStreetMap)
         run: |
           curl -sSfL --retry 3 --speed-limit 200000 --speed-time 60 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
@@ -42,42 +61,96 @@ jobs:
           rm -rf land-polygons-split-4326
           cd pipeline && python3 land.py ../land.geojsonseq ../work $W $S $E $N
           python3 band.py ../land.geojsonseq ../band15.geojson ../band2.geojson
-          if [ "$AREA" = "tutto" ]; then
-            mkdir -p ../ne && for f in ne_10m_bathymetry_K_200 ne_10m_bathymetry_J_1000; do curl -sSfL -o ../ne/$f.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/$f.geojson; done
-            python3 overview.py ../land.geojsonseq ../ne ../overview.json
-          fi
-      - name: Estratti OpenStreetMap in cache (un mese)
-        uses: actions/cache@v4
+          echo "QUADRATI=$(python3 -c "import json;print(len(json.load(open('../work/cells.json'))))")" >> "$GITHUB_ENV"
+      - name: Estratti OpenStreetMap dalla cache
+        if: env.QUADRATI != '0'
+        uses: actions/cache/restore@v4
         with:
           path: pbf
           key: osm-pbf-${{ github.run_id }}
           restore-keys: osm-pbf-
       - name: OpenStreetMap e OpenSeaMap
-        run: bash pipeline/osm_extract.sh osm $(python3 -c "print($W-0.1,$S-0.1,$E+0.1,$N+0.1)") && rm -f area.osm.pbf filtered.osm.pbf
+        if: env.QUADRATI != '0'
+        run: |
+          mkdir -p pbf && ls -l --time-style=+%s pbf > before.txt
+          bash pipeline/osm_extract.sh osm $(python3 -c "print($W-0.1,$S-0.1,$E+0.1,$N+0.1)") && rm -f area.osm.pbf filtered.osm.pbf
+          ls -l --time-style=+%s pbf | cmp -s - before.txt || echo "PBF_NUOVI=1" >> "$GITHUB_ENV"
+      # Solo chi ha scaricato estratti nuovi li salva (una copia per blocco, non 16 copie uguali).
+      - name: Salva gli estratti nuovi
+        if: env.PBF_NUOVI == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: pbf
+          key: osm-pbf-${{ github.run_id }}-${{ matrix.b.name }}
       - name: EMODnet, specie, GeoNames
+        if: env.QUADRATI != '0'
         continue-on-error: true
         run: bash pipeline/fetch_data.sh data $W $S $E $N
       - name: Fondali per quadrato
+        if: env.QUADRATI != '0'
         run: |
           cd pipeline
           python3 -c "import json;print('\n'.join(json.load(open('../work/cells.json'))))" > ../cells.txt
           echo "quadrati: $(wc -l < ../cells.txt)"
           xargs -P 4 -I{} sh -c 'a=$(python3 fetch_bathy.py ../work {}) && python3 bathy.py ../work {} $a 2>&1 | tail -1' < ../cells.txt
       - name: Oggetti della carta per quadrato
+        if: env.QUADRATI != '0'
         run: |
           cd pipeline
           python3 osm_split.py ../osm/osm.geojsonseq ../osm/cells && rm -f ../osm/osm.geojsonseq
           for k in 0 1 2 3; do python3 osm.py ../work ../osm/cells $k 4 2>&1 | grep -v Deprecat & done; wait
           rm -rf ../osm/cells
       - name: Habitat, zone, pesca, nomi
+        if: env.QUADRATI != '0'
         run: |
           cd pipeline
           split -n l/3 -d ../cells.txt ../cells-part-
-          for f in ../cells-part-*; do python3 env.py ../work ../data $(cat $f) > $f.log 2>&1 & done; wait
-          cat ../cells-part-*.log | grep -v "Deprecat\|_tr(lambda" | tail -60
+          for f in ../cells-part-*; do [ -s $f ] && python3 env.py ../work ../data $(cat $f) > $f.log 2>&1 & done; wait
+          cat ../cells-part-*.log | grep -v "Deprecat\|_tr(lambda" | tail -40
           ls ../work/feat/*.buildings.json | wc -l
+      - name: Risultato del blocco
+        if: env.QUADRATI != '0'
+        run: mkdir -p out/bathy out/feat && cp work/bathy/*.json out/bathy/ && cp work/feat/*.json out/feat/ && du -sh out
+      - uses: actions/upload-artifact@v4
+        if: env.QUADRATI != '0'
+        with:
+          name: blocco-${{ matrix.b.name }}
+          path: out
+          retention-days: 3
+
+  pubblica:
+    needs: blocco
+    if: always() && needs.blocco.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strumenti
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q gdal-bin unzip
+          pip install -q shapely numpy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blocco-*
+          path: blocchi
+      - name: Unisci i blocchi
+        run: |
+          mkdir -p work/bathy work/feat
+          for d in blocchi/*/; do cp -n "$d"bathy/*.json work/bathy/ 2>/dev/null; cp -n "$d"feat/*.json work/feat/ 2>/dev/null; done
+          echo "blocchi: $(ls blocchi | wc -l) · quadrati: $(ls work/feat/*.buildings.json | wc -l)"
+      - name: Carta base (solo «tutto»)
+        if: env.AREA == 'tutto'
+        run: |
+          read W S E N < <(cd pipeline && python3 area.py tutto)
+          curl -sSfL --retry 3 --speed-limit 200000 --speed-time 60 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+          unzip -q land.zip && rm land.zip
+          ogr2ogr -f GeoJSONSeq -spat $(python3 -c "print($W-0.4,$S-0.4,$E+0.4,$N+0.4)") land.geojsonseq land-polygons-split-4326/land_polygons.shp
+          rm -rf land-polygons-split-4326
+          mkdir -p ne && for f in ne_10m_bathymetry_K_200 ne_10m_bathymetry_J_1000; do curl -sSfL -o ne/$f.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/$f.geojson; done
+          cd pipeline && python3 overview.py ../land.geojsonseq ../ne ../overview.json
       - name: Pubblica su GitHub Pages
         run: |
+          VERSION=$(date -u +%Y-%m-%d)
           if git fetch -q origin gh-pages; then git worktree add -q site FETCH_HEAD; else mkdir -p site; fi
           cd pipeline && python3 assemble.py ../work ../site "$VERSION" && cd ../site
           [ -f ../overview.json ] && cp ../overview.json overview.json
