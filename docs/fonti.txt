@@ -50,3 +50,6 @@ capo-rizzuto-dm-2002.pdf https://mase.gov.it/sites/default/files/dm_19_02_2002_a
 baia-istitutivo-dm-2002.pdf https://www.mase.gov.it/sites/default/files/dm_07_08_2002_amp_baia.pdf
 gaiola-istitutivo.pdf https://faolex.fao.org/docs/pdf/ita154816.pdf
 miramare-istitutivo-1986.pdf https://faolex.fao.org/docs/pdf/ita34097.pdf
+torre-guaceto-istitutivo-1991.pdf https://faolex.fao.org/docs/pdf/ita34346.pdf
+capo-milazzo-dm-2018.html https://www.altalex.com/documents/news/2019/03/07/disciplina-area-marina-protetta-capo-milazzo-il-decreto-in-gazzetta
+capo-milazzo-gu-2019-55.pdf https://www.gazzettaufficiale.it/eli/gu/2019/03/06/55/sg/pdf
