@@ -20,7 +20,7 @@ concurrency: { group: carta, cancel-in-progress: false }
 jobs:
   carta:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - name: Strumenti
@@ -69,7 +69,12 @@ jobs:
           for k in 0 1 2 3; do python3 osm.py ../work ../osm/osm.geojsonseq $k 4 & done; wait
           rm -f ../osm/osm.geojsonseq
       - name: Habitat, zone, pesca, nomi
-        run: cd pipeline && python3 env.py ../work ../data 2>&1 | grep -v Deprecat | tail -40
+        run: |
+          cd pipeline
+          split -n l/3 -d ../cells.txt ../cells-part-
+          for f in ../cells-part-*; do python3 env.py ../work ../data $(cat $f) > $f.log 2>&1 & done; wait
+          cat ../cells-part-*.log | grep -v "Deprecat\|_tr(lambda" | tail -60
+          ls ../work/feat/*.buildings.json | wc -l
       - name: Pubblica su GitHub Pages
         run: |
           if git fetch -q origin gh-pages; then git worktree add -q site FETCH_HEAD; else mkdir -p site; fi
