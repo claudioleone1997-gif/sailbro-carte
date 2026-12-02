@@ -45,3 +45,4 @@ ventotene-istitutivo-dm-1997.pdf https://mase.gov.it/sites/default/files/dm_12_1
 ustica-regolamento-dm-1990.pdf https://mase.gov.it/sites/default/files/dm_30_08_1990_regolamento_amp_ustica.pdf
 regno-nettuno-regolamento-dm-2009.pdf https://www.minambiente.it/sites/default/files/dm_30_07_2009_amp_regno_nettuno.pdf
 castellabate-dm-2009.pdf https://mase.gov.it/sites/default/files/dm_28_07_2009_220_amp_castellabate.pdf
+plemmirio-istitutivo-dm-2004.pdf https://mase.gov.it/sites/default/files/dm_15_09_2004_amp_plemmirio.pdf

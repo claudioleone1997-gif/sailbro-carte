@@ -17,14 +17,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get install -y -q poppler-utils
+      - run: sudo apt-get update -q && sudo apt-get install -y -q poppler-utils tesseract-ocr tesseract-ocr-ita
       - name: Scarica e converti in testo
         run: |
           mkdir -p out
           grep -v '^#' docs/fonti.txt | while read -r name url; do
             [ -z "$name" ] && continue
             curl -sSfL -m 120 --retry 2 -A "Mozilla/5.0 (SailBro)" -o "out/$name" "$url" && echo "ok $name $(wc -c < out/$name)" || echo "fail $name"
-            case "$name" in *.pdf) pdftotext -layout "out/$name" "out/${name%.pdf}.txt" || true ;; esac
+            case "$name" in *.pdf)
+              pdftotext -layout "out/$name" "out/${name%.pdf}.txt" || true
+              # PDF scansionato (poco testo per pagina): OCR in italiano delle pagine
+              pages=$(pdfinfo "out/$name" 2>/dev/null | awk '/^Pages:/{print $2}'); chars=$(wc -c < "out/${name%.pdf}.txt" 2>/dev/null || echo 0)
+              if [ -n "$pages" ] && [ "$chars" -lt $((pages * 600)) ]; then
+                echo "OCR $name ($pages pagine, $chars caratteri)"
+                rm -rf ocr && mkdir ocr && pdftoppm -r 300 -gray -png "out/$name" ocr/p
+                for img in ocr/p*.png; do tesseract "$img" stdout -l ita --psm 4 2>/dev/null; done > "out/${name%.pdf}.txt"
+                echo "OCR $name: $(wc -c < out/${name%.pdf}.txt) caratteri"
+              fi ;;
+            esac
           done
           (cd out && sha256sum * > checksum.txt)
           ls -la out
