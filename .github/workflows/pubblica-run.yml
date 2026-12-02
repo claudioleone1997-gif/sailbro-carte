@@ -1,0 +1,58 @@
+name: Pubblica blocchi di un run
+
+# Pubblica su GitHub Pages i blocchi già calcolati da un run precedente di «Carta nautica» (per esempio se un
+# blocco si è bloccato): i quadrati si aggiungono a quelli già pubblicati.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Numero del run di «Carta nautica» con i blocchi calcolati"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency: { group: carta, cancel-in-progress: false }
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strumenti
+        run: pip install -q shapely numpy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blocco-*
+          path: blocchi
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dati
+          path: .
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Estrai i dati
+        run: mkdir -p dati && tar -xf dati.tar -C dati ./cells.json && (tar -xf dati.tar -C dati ./overview.json 2>/dev/null || true) && rm dati.tar
+      - name: Unisci i blocchi
+        run: |
+          mkdir -p work/bathy work/feat
+          for d in blocchi/*/; do cp -n "$d"bathy/*.json work/bathy/ 2>/dev/null; cp -n "$d"feat/*.json work/feat/ 2>/dev/null; done
+          echo "blocchi: $(ls blocchi | wc -l) · quadrati: $(ls work/feat/*.buildings.json | wc -l) di $(python3 -c "import json;print(len(json.load(open('dati/cells.json'))))")"
+      - name: Pubblica su GitHub Pages
+        run: |
+          VERSION=$(date -u +%Y-%m-%d)
+          if git fetch -q origin gh-pages; then git worktree add -q site FETCH_HEAD; else mkdir -p site; fi
+          cd pipeline && python3 assemble.py ../work ../site "$VERSION" && cd ../site
+          [ -f ../dati/overview.json ] && cp ../dati/overview.json overview.json
+          touch .nojekyll
+          cp ../README.md README.md 2>/dev/null || true
+          rm -rf .git 2>/dev/null; git init -q -b gh-pages
+          git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
+          git config http.postBuffer 524288000
+          git add -A && git commit -q -m "Carta $VERSION (run ${{ github.event.inputs.run_id }})"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
+          du -sh . && ls cells | wc -l
