@@ -46,8 +46,14 @@ jobs:
             mkdir -p ../ne && for f in ne_10m_bathymetry_K_200 ne_10m_bathymetry_J_1000; do curl -sSfL -o ../ne/$f.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/$f.geojson; done
             python3 overview.py ../land.geojsonseq ../ne ../overview.json
           fi
+      - name: Estratti OpenStreetMap in cache (un mese)
+        uses: actions/cache@v4
+        with:
+          path: pbf
+          key: osm-pbf-${{ github.run_id }}
+          restore-keys: osm-pbf-
       - name: OpenStreetMap e OpenSeaMap
-        run: bash pipeline/osm_extract.sh osm $(python3 -c "print($W-0.3,$S-0.3,$E+0.3,$N+0.3)") && rm -rf pbf area.osm.pbf filtered.osm.pbf
+        run: bash pipeline/osm_extract.sh osm $(python3 -c "print($W-0.1,$S-0.1,$E+0.1,$N+0.1)") && rm -f area.osm.pbf filtered.osm.pbf
       - name: EMODnet, specie, GeoNames
         continue-on-error: true
         run: bash pipeline/fetch_data.sh data $W $S $E $N

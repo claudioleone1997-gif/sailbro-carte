@@ -22,10 +22,16 @@ for p in europe/italy/isole europe/italy/sud europe/italy/centro europe/italy/no
     europe/italy/nord-est) awk "BEGIN{exit !($W < 13.95 && $E > 9.1 && $S < 47.1 && $N > 43.7)}" || continue ;;
     europe/italy/nord-ovest) awk "BEGIN{exit !($W < 10.7 && $E > 6.6 && $S < 46.7 && $N > 43.7)}" || continue ;;
   esac
-  for try in 1 2 3; do curl -sSfL --retry 3 --speed-limit 200000 --speed-time 60 -o "$f" "$GF/$p-latest.osm.pbf" && break; echo "riprovo $p"; done; echo "ok $p $(du -h $f | cut -f1)"
+  # già scaricato questo mese (cache di GitHub Actions): non si riscarica
+  if [ -s "$f" ] && [ -n "$(find "$f" -mtime -25)" ]; then echo "in cache $p"; continue; fi
+  ( for try in 1 2 3; do curl -sSfL --retry 3 --speed-limit 100000 --speed-time 90 -o "$f.tmp" "$GF/$p-latest.osm.pbf" && mv "$f.tmp" "$f" && break; echo "riprovo $p"; done; echo "ok $p $(du -h $f | cut -f1) $(date +%T)" ) &
 done
-for f in pbf/*.osm.pbf; do osmium extract --overwrite -b "$W,$S,$E,$N" -s smart "$f" -o "${f%.osm.pbf}.box.pbf"; done
-osmium merge --overwrite pbf/*.box.pbf -o area.osm.pbf
+wait  # i download vanno in parallelo (Geofabrik limita la velocità per connessione)
+ls -la pbf
+mkdir -p box
+for f in pbf/*.osm.pbf; do osmium extract --overwrite -b "$W,$S,$E,$N" -s smart "$f" -o "box/$(basename ${f%.osm.pbf}).pbf"; done
+osmium merge --overwrite box/*.pbf -o area.osm.pbf && rm -rf box
+echo "estrazione $(date +%T)"
 # 1) Mare e segnalamenti, isole, coste, aree protette: in tutto il riquadro.
 osmium tags-filter --overwrite area.osm.pbf \
   nwr/natural=coastline,cape,bay,rock,reef,shoal,beach,cliff,islet,strait,cave_entrance,arch,stack \
