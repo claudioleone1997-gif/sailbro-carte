@@ -12,6 +12,9 @@ from common import BOX, all_cells, cell_bbox, dump
 SRC, WORK = sys.argv[1], sys.argv[2]
 LIMIT = tuple(map(float, sys.argv[3:7])) if len(sys.argv) >= 7 else BOX
 MARGIN = 0.2
+# Quadrati con sola laguna: per i poligoni di terra OSM la laguna è terra, ma va disegnata (laguna nord di Venezia:
+# Torcello, Burano nord, Lio Piccolo). Le altre lagune italiane stanno in quadrati che hanno anche mare.
+LAGOON_CELLS = {"4550_1200"}
 os.makedirs(f"{WORK}/land", exist_ok=True)
 
 def read(path):
@@ -40,7 +43,7 @@ for cid in all_cells():
     land = unary_union([g.intersection(big) for g in near]) if near else big.difference(big)
     frame = box(W, S, E, N)
     sea = frame.area - land.intersection(frame).area
-    if sea / frame.area < 0.001: continue  # quadrato tutto terra: niente carta
+    if sea / frame.area < 0.001 and cid not in LAGOON_CELLS: continue  # quadrato tutto terra: niente carta
     open(f"{WORK}/land/{cid}.wkb", "wb").write(wkb.dumps(land))
     cells.append(cid)
 dump(cells, f"{WORK}/cells.json")
