@@ -17,7 +17,9 @@ BAND = 0.14        # fascia costiera ~15 km nell'entroterra: strade, cime, punti
 NEAR = 0.05        # ~5 km: vie urbane e strade sterrate
 BUILD = 0.025      # ~2,5 km dalla costa: edifici
 
-@lru_cache(maxsize=64)
+# Pochi contesti in memoria: le righe di un blocco sono al massimo 7-8 quadrati (bastano per i vicini) e i
+# contesti delle coste grandi (Sardegna) pesano molto; con 64 per processo il server di GitHub finiva la memoria.
+@lru_cache(maxsize=16)
 def ctx(cid):
     land = wkb.loads(open(f"{WORK}/land/{cid}.wkb", "rb").read()).buffer(0)
     coast = land.boundary
