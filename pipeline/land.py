@@ -15,6 +15,7 @@ MARGIN = 0.2
 # Quadrati con sola laguna: per i poligoni di terra OSM la laguna è terra, ma va disegnata (laguna nord di Venezia:
 # Torcello, Burano nord, Lio Piccolo). Le altre lagune italiane stanno in quadrati che hanno anche mare.
 LAGOON_CELLS = {"4550_1200"}
+COAST_BAND = 0.14  # come la fascia costiera di osm.py
 os.makedirs(f"{WORK}/land", exist_ok=True)
 
 def read(path):
@@ -43,8 +44,12 @@ for cid in all_cells():
     land = unary_union([g.intersection(big) for g in near]) if near else big.difference(big)
     frame = box(W, S, E, N)
     sea = frame.area - land.intersection(frame).area
-    if sea / frame.area < 0.001 and cid not in LAGOON_CELLS: continue  # quadrato tutto terra: niente carta
+    if sea / frame.area < 0.001 and cid not in LAGOON_CELLS:
+        # Quadrato tutto terra: si tiene solo se è nella fascia costiera (mare entro ~15 km), così strade, paesi e
+        # cime della fascia costiera non si interrompono lungo una riga dritta al confine con i quadrati di mare.
+        sea_near = big.difference(land)
+        if sea_near.is_empty or frame.distance(sea_near) > COAST_BAND: continue
     open(f"{WORK}/land/{cid}.wkb", "wb").write(wkb.dumps(land))
     cells.append(cid)
 dump(cells, f"{WORK}/cells.json")
-print("quadrati con mare", len(cells), file=sys.stderr)
+print("quadrati con mare o fascia costiera", len(cells), file=sys.stderr)
