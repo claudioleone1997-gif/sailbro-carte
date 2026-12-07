@@ -1,0 +1,34 @@
+name: Località costiere
+
+# Elenco delle località costiere (GeoNames, CC BY 4.0) per la chat di SailBro: scrivere il nome di un paese
+# porta al suo porto anche offline. Si lancia da sé quando cambia pipeline/gazetteer.py; il risultato va in
+# data/localita.json su main (poi copiato nell'app).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [pipeline/gazetteer.py]
+
+permissions:
+  contents: write
+
+jobs:
+  localita:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scarica i dati
+        run: |
+          pip install -q shapely
+          mkdir -p g && cd g
+          for c in IT FR MT HR SI ME AL GR TN; do curl -fsSL -o $c.zip https://download.geonames.org/export/dump/$c.zip && unzip -oq $c.zip $c.txt; done
+          curl -fsSL -o coast.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_coastline.geojson
+      - name: Costruisci e salva
+        run: |
+          mkdir -p data
+          python3 pipeline/gazetteer.py g/coast.geojson data/localita.json g/*.txt
+          ls -la data/localita.json
+          git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
+          git add data/localita.json
+          git diff --cached --quiet || (git commit -q -m "Località costiere aggiornate (GeoNames)" && git push -q)
