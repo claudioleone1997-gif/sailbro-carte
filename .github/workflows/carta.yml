@@ -125,7 +125,7 @@ jobs:
         run: |
           cd pipeline
           python3 osm_split.py ../work/osm.geojsonseq.gz ../osmcells $W $S $E $N
-          for k in 0 1 2 3; do python3 osm.py ../work ../osmcells $k 4 2>&1 | grep -v Deprecat & done; wait
+          P=${{ matrix.b.parts || 4 }}; for k in $(seq 0 $((P-1))); do python3 osm.py ../work ../osmcells $k $P 2>&1 | grep -v Deprecat & done; wait
       - name: Habitat, zone, pesca, nomi
         if: env.QUADRATI != '0'
         run: |
