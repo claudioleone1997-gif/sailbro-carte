@@ -22,12 +22,15 @@ jobs:
         run: |
           pip install -q shapely
           mkdir -p g && cd g
-          for c in IT FR MT HR SI ME AL GR TN; do curl -fsSL -o $c.zip https://download.geonames.org/export/dump/$c.zip && unzip -oq $c.zip $c.txt; done
-          curl -fsSL -o coast.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_coastline.geojson
+          for c in IT FR MT HR SI ME AL GR TN; do
+            curl -fsSL -o $c.zip https://download.geonames.org/export/dump/$c.zip && unzip -oq $c.zip $c.txt
+            curl -fsSL -o alt-$c.zip https://download.geonames.org/export/dump/alternatenames/$c.zip && unzip -oq -d alt alt-$c.zip $c.txt
+          done
+          curl -fsSL -o land.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_land.geojson
       - name: Costruisci e salva
         run: |
           mkdir -p data
-          python3 pipeline/gazetteer.py g/coast.geojson data/localita.json g/*.txt
+          python3 pipeline/gazetteer.py g/land.geojson data/localita.json g/*.txt --alt g/alt/*.txt
           ls -la data/localita.json
           git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
           git add data/localita.json
