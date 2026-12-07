@@ -1,0 +1,28 @@
+name: Quadrati leggeri
+
+# Crea i quadrati «leggeri» (zoom 8–10 dell'app) per la carta già pubblicata, senza ricalcolarla. Di solito non
+# serve: «Carta nautica» e «Pubblica blocchi di un run» li creano da soli a ogni pubblicazione.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: { group: carta, cancel-in-progress: false }
+
+jobs:
+  leggeri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crea e pubblica
+        run: |
+          git fetch -q origin gh-pages && git worktree add -q site FETCH_HEAD
+          python3 pipeline/lite.py site && cd site
+          rm -rf .git 2>/dev/null; git init -q -b gh-pages
+          git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
+          git config http.postBuffer 524288000
+          git add -A && git commit -q -m "Carta: quadrati leggeri"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
+          du -sh . lo && ls lo | wc -l

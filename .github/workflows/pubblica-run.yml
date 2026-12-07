@@ -46,7 +46,7 @@ jobs:
         run: |
           VERSION=$(date -u +%Y-%m-%d)
           if git fetch -q origin gh-pages; then git worktree add -q site FETCH_HEAD; else mkdir -p site; fi
-          cd pipeline && python3 assemble.py ../work ../site "$VERSION" && cd ../site
+          cd pipeline && python3 assemble.py ../work ../site "$VERSION" && python3 lite.py ../site && cd ../site
           [ -f ../dati/overview.json ] && cp ../dati/overview.json overview.json
           touch .nojekyll
           cp ../README.md README.md 2>/dev/null || true
