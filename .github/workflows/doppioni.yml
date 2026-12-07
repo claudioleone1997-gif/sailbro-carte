@@ -1,0 +1,35 @@
+name: Doppioni della carta
+
+# Toglie dalla carta già pubblicata gli oggetti doppi (stesso tipo, quasi stesso punto, nomi compatibili) e i nomi
+# segnaposto («N/A»), poi rifà i quadrati leggeri di quelli cambiati. Di solito non serve: «Carta nautica» e
+# «Pubblica blocchi di un run» lo fanno da soli. Si lancia da sé quando cambia pipeline/dedupe.py.
+# L'elenco di ciò che è stato tolto resta tra i file del run (artifact «doppioni»).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [pipeline/dedupe.py]
+
+permissions:
+  contents: write
+
+concurrency: { group: carta, cancel-in-progress: false }
+
+jobs:
+  doppioni:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Applica e pubblica
+        run: |
+          git fetch -q origin gh-pages && git worktree add -q site FETCH_HEAD
+          python3 pipeline/dedupe.py site --report doppioni.tsv && python3 pipeline/lite.py site && cd site
+          rm -rf .git 2>/dev/null; git init -q -b gh-pages
+          git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
+          git config http.postBuffer 524288000
+          git add -A && git commit -q -m "Carta: doppioni tolti"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
+          du -sh .
+      - uses: actions/upload-artifact@v4
+        with: { name: doppioni, path: doppioni.tsv }
