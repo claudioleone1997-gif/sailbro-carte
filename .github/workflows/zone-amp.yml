@@ -1,0 +1,33 @@
+name: Zone AMP dai decreti
+
+# Aggiunge alla carta già pubblicata le zone A/B/C delle aree marine protette ricostruite dai punti dei decreti
+# (pipeline/amp_zones.json), senza ricalcolarla, e rifà i quadrati leggeri di quelli cambiati. Di solito non serve:
+# «Carta nautica» e «Pubblica blocchi di un run» lo fanno da soli. Si lancia da sé quando cambia amp_zones.json.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [pipeline/amp_zones.json, pipeline/amp_zones.py]
+
+permissions:
+  contents: write
+
+concurrency: { group: carta, cancel-in-progress: false }
+
+jobs:
+  zone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q shapely numpy
+      - name: Applica e pubblica
+        run: |
+          git fetch -q origin gh-pages && git worktree add -q site FETCH_HEAD
+          python3 pipeline/amp_zones.py site && python3 pipeline/lite.py site && cd site
+          rm -rf .git 2>/dev/null; git init -q -b gh-pages
+          git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
+          git config http.postBuffer 524288000
+          git add -A && git commit -q -m "Carta: zone AMP dai decreti"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
+          du -sh .

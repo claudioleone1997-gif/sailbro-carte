@@ -1,13 +1,13 @@
 # Quadrati «leggeri» per gli zoom 8–10 dell'app: solo ciò che la carta disegna fino a zoom 10, così da lontano si
 # scaricano pochi KB per quadrato invece di decine di MB (edifici, campi, strade locali…). Il disegno resta identico:
-# stesse regole di nautical-chart-draw.ts (livelli 0–1, zone, isolotti/moli, aeroporti, grandi lagune, cavi,
-# condotte, traghetti, moli, strade principali; tutti i punti). Da zoom 11 l'app usa il quadrato completo.
+# stesse regole di nautical-chart-draw.ts (livelli 0–1, zone, isolotti/moli, aeroporti, grandi lagune,
+# traghetti, moli, strade principali; tutti i punti). Da zoom 11 l'app usa il quadrato completo.
 # Uso: lite.py <cartella pubblicata>   (crea lo/<id>.json.gz e scrive "lo" nel manifest)
 import sys, json, gzip, os
 
 OUT = sys.argv[1]
 ZONES = {"mpa", "restricted_area", "military", "anchorage", "marine_farm", "cable_area", "swim", "bathing"}
-LINES = {"cable", "pipeline", "ferry", "pier"}
+LINES = {"ferry", "pier"}
 ROAD_MIN = [0, 9, 10, 12, 13, 14, 14]
 
 def big(a):  # stesso test dell'app: lago/laguna oltre ~5 km
