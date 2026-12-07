@@ -7,6 +7,7 @@ from functools import lru_cache
 from shapely.geometry import shape, Point, box
 from shapely.prepared import prep
 from shapely import wkb
+import shapely, resource
 from common import cell_bbox, cell_of, cells_for_bounds, r5
 
 WORK, SRC = sys.argv[1], sys.argv[2]
@@ -16,15 +17,23 @@ os.makedirs(f"{WORK}/osm", exist_ok=True)
 BAND = 0.14        # fascia costiera ~15 km nell'entroterra: strade, cime, punti cospicui, uso del suolo
 NEAR = 0.05        # ~5 km: vie urbane e strade sterrate
 BUILD = 0.025      # ~2,5 km dalla costa: edifici
+COAST_SIMPLIFY_OVER = 60000
 
 # Pochi contesti in memoria: le righe di un blocco sono al massimo 7-8 quadrati (bastano per i vicini) e i
 # contesti delle coste grandi (Sardegna) pesano molto; con 64 per processo il server di GitHub finiva la memoria.
 @lru_cache(maxsize=16)
 def ctx(cid):
     land = wkb.loads(open(f"{WORK}/land/{cid}.wkb", "rb").read()).buffer(0)
+    # Coste frastagliatissime (Gallura e Maddalena: centinaia di migliaia di vertici): allargarle di 15 km esauriva
+    # la memoria del server. Solo oltre la soglia si semplificano di ~30 m prima dei calcoli delle fasce; sotto la
+    # soglia (tutte le coste normali, es. Egadi ~10.000 vertici) il calcolo resta identico.
+    if shapely.get_num_coordinates(land) > COAST_SIMPLIFY_OVER:
+        print(cid, "costa semplificata", shapely.get_num_coordinates(land), file=sys.stderr)
+        land = land.simplify(0.0003, preserve_topology=True).buffer(0)
     coast = land.boundary
+    lb = land.buffer(0.001)
     return {
-        "land_p": prep(land), "land_buf": land.buffer(0.001), "land_buf_p": prep(land.buffer(0.001)),
+        "land_p": prep(land), "land_buf": lb, "land_buf_p": prep(lb),
         "band": prep(land.intersection(coast.buffer(BAND)).buffer(0.002)),
         "near": prep(land.intersection(coast.buffer(NEAR)).buffer(0.002)),
         "build": prep(land.intersection(coast.buffer(BUILD)).buffer(0.002)),
@@ -254,4 +263,4 @@ for raw in source():
         bad += 1
         if bad <= 20: print("oggetto saltato:", type(e).__name__, str(e)[:160], file=sys.stderr)
 for cid in list(buf): flush(cid)
-print("oggetti letti", n, "saltati", bad, file=sys.stderr)
+print("oggetti letti", n, "saltati", bad, "memoria max MB", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024, file=sys.stderr)
