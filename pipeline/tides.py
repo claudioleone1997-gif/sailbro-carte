@@ -10,6 +10,7 @@ Uso: tides.py <out.json> [--years 2026 2027]
 """
 import json, math, sys, time, datetime as dt, urllib.request
 import numpy as np
+from concurrent.futures import ThreadPoolExecutor
 import utide
 
 API = "https://www.ioc-sealevelmonitoring.org/service.php"
@@ -30,17 +31,20 @@ def stations():
 
 def series(code, start, end):
     t, v, sensors = [], [], {}
-    d0 = start
+    spans, d0 = [], start
     while d0 < end:
-        d1 = min(end, d0 + dt.timedelta(days=30))
+        d1 = min(end, d0 + dt.timedelta(days=30)); spans.append((d0, d1)); d0 = d1
+    def chunk(span):
+        a, b = span
         try:
-            rows = get(f"{API}?query=data&code={code}&timestart={d0:%Y-%m-%d}&timestop={d1:%Y-%m-%d}&format=json")
+            return get(f"{API}?query=data&code={code}&timestart={a:%Y-%m-%d}&timestop={b:%Y-%m-%d}&format=json")
         except Exception as e:
-            print("  errore", code, d0, e); rows = []
-        for r in rows if isinstance(rows, list) else []:
-            sensors.setdefault(r.get("sensor"), []).append((r.get("stime"), r.get("slevel")))
-        d0 = d1
-        time.sleep(0.5)
+            print("  errore", code, a, e, flush=True); return []
+    # Richieste dei mesi in parallelo (poche alla volta, per non pesare sul servizio IOC).
+    with ThreadPoolExecutor(3) as ex:
+        for rows in ex.map(chunk, spans):
+            for r in rows if isinstance(rows, list) else []:
+                sensors.setdefault(r.get("sensor"), []).append((r.get("stime"), r.get("slevel")))
     if not sensors: return None, None
     sensor, rows = max(sensors.items(), key=lambda kv: len(kv[1]))
     for st, lv in rows:
@@ -90,13 +94,13 @@ def main():
     end = dt.datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     start = end - dt.timedelta(days=395)
     res, report = [], []
-    for s in stations():
+    def one(s):
         code = s.get("Code"); name = s.get("Location"); lat, lon = s.get("Lat"), s.get("Lon")
-        if lat is None or lon is None: continue
+        if lat is None or lon is None: return None, None
         sensor, data = series(code, start, end)
-        if not data: report.append(f"{code}\t{name}\tnessun dato"); continue
+        if not data: return None, f"{code}\t{name}\tnessun dato"
         ht, hv = hourly(*data)
-        if len(ht) < 24 * 120: report.append(f"{code}\t{name}\tpochi dati ({len(ht)} ore)"); continue
+        if len(ht) < 24 * 120: return None, f"{code}\t{name}\tpochi dati ({len(ht)} ore)"
         # Mese di verifica: gli ultimi 30 giorni restano fuori dall'analisi.
         cut = ht[-1] - dt.timedelta(days=30)
         fit_t = [x for x in ht if x < cut]; fit_v = [y for x, y in zip(ht, hv) if x < cut]
@@ -108,9 +112,14 @@ def main():
         amp = float(np.sum([a for a in coef["A"]]))
         rec = {"code": code, "name": name, "lat": round(lat, 4), "lon": round(lon, 4), "sensor": sensor, "mean": round(float(coef["mean"]), 4),
                "hours": len(ht), "rmse": round(rmse, 3), "years": {str(y): effective(coef, y, lat) for y in years}}
-        res.append(rec)
-        report.append(f"{code}\t{name}\t{len(ht)} ore\tsomma ampiezze {amp:.2f} m\tRMSE mese di verifica {rmse*100:.1f} cm (meteo compreso)")
-        print(report[-1], flush=True)
+        line = f"{code}\t{name}\t{len(ht)} ore\tsomma ampiezze {amp:.2f} m\tRMSE mese di verifica {rmse*100:.1f} cm (meteo compreso)"
+        print(line, flush=True)
+        return rec, line
+    st = stations(); print(len(st), "stazioni", flush=True)
+    with ThreadPoolExecutor(3) as ex:
+        for rec, line in ex.map(one, st):
+            if rec: res.append(rec)
+            if line: report.append(line)
     json.dump({"source": "IOC Sea Level Station Monitoring Facility (VLIZ/UNESCO-IOC); dati ISPRA RMN e altri", "built": dt.date.today().isoformat(), "stations": res},
               open(out_path, "w"), separators=(",", ":"))
     print("\n".join(report)); print(len(res), "stazioni →", out_path)
