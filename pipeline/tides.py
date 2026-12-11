@@ -108,7 +108,12 @@ def main():
         coef = utide.solve(np.array(fit_t), np.array(fit_v), lat=lat, constit=CONST, method="ols", conf_int="none", verbose=False, trend=False, nodal=True)
         pred = utide.reconstruct(np.array(chk_t), coef, verbose=False).h
         resid = np.array(chk_v) - pred
-        rmse = float(np.sqrt(np.mean((resid - np.mean(resid)) ** 2)))
+        resid = resid - np.median(resid)
+        # Scarto robusto: i picchi isolati del sensore (oltre 5 MAD) non contano come errore della marea.
+        mad = float(np.median(np.abs(resid))) or 0.01
+        keep = np.abs(resid) <= 5 * 1.4826 * mad
+        rmse = float(np.sqrt(np.mean(resid[keep] ** 2)))
+        if rmse > 0.25: return None, f"{code}\t{name}\tscartata: scarto di verifica {rmse*100:.0f} cm"
         amp = float(np.sum([a for a in coef["A"]]))
         rec = {"code": code, "name": name, "lat": round(lat, 4), "lon": round(lon, 4), "sensor": sensor, "mean": round(float(coef["mean"]), 4),
                "hours": len(ht), "rmse": round(rmse, 3), "years": {str(y): effective(coef, y, lat) for y in years}}
