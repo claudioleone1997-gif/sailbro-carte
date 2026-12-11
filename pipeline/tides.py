@@ -14,6 +14,11 @@ from concurrent.futures import ThreadPoolExecutor
 import utide
 
 API = "https://www.ioc-sealevelmonitoring.org/service.php"
+# Nomi IOC → nomi italiani; "tara1" doppione di Taranto (TA18).
+NAMES = {"Venice": "Venezia", "Porto empedocle": "Porto Empedocle", "Marina Di Campo": "Marina di Campo",
+         "S.Benedetto Del Tronto": "San Benedetto del Tronto", "Ginostra (Isola di Stromboli)": "Ginostra (Stromboli)",
+         "Lipari Island": "Lipari", "Messina Tremestieri": "Messina Tremestieri"}
+SKIP = {"tara1"}
 CONST = ["M2", "S2", "N2", "K2", "K1", "O1", "P1", "Q1", "M4", "MS4", "NU2", "L2", "2N2", "MU2", "T2", "J1", "OO1"]
 
 def get(url, tries=4):
@@ -96,7 +101,8 @@ def main():
     res, report = [], []
     def one(s):
         code = s.get("Code"); name = s.get("Location"); lat, lon = s.get("Lat"), s.get("Lon")
-        if lat is None or lon is None: return None, None
+        name = NAMES.get(name, name)
+        if lat is None or lon is None or code in SKIP: return None, None
         sensor, data = series(code, start, end)
         if not data: return None, f"{code}\t{name}\tnessun dato"
         ht, hv = hourly(*data)
