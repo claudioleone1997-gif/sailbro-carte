@@ -1,6 +1,7 @@
-name: Quadrati leggeri
+name: Quadrati leggeri e nomi della costa
 
-# Crea i quadrati «leggeri» (zoom 8–10 dell'app) per la carta già pubblicata, senza ricalcolarla. Di solito non
+# Crea i quadrati «leggeri» (zoom 8–10 dell'app) per la carta già pubblicata, senza ricalcolarla.
+# Rifà anche names.json.gz (nomi della costa per la ricerca dell'app). Di solito non
 # serve: «Carta nautica» e «Pubblica blocchi di un run» li creano da soli a ogni pubblicazione.
 on:
   workflow_dispatch:
@@ -18,8 +19,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Crea e pubblica
         run: |
+          pip install -q shapely
           git fetch -q origin gh-pages && git worktree add -q site FETCH_HEAD
-          python3 pipeline/lite.py site && cd site
+          python3 pipeline/lite.py site && python3 pipeline/names.py site && cd site
           rm -rf .git 2>/dev/null; git init -q -b gh-pages
           git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
           git config http.postBuffer 524288000
