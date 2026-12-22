@@ -6,8 +6,8 @@
 import sys, json, gzip, os
 
 OUT = sys.argv[1]
-ZONES = {"mpa", "restricted_area", "military", "anchorage", "marine_farm", "cable_area", "swim", "bathing"}
-LINES = {"ferry", "pier"}
+ZONES = {"mpa", "restricted_area", "military", "anchorage", "marine_farm", "cable_area", "swim", "bathing", "tss_zone", "tss_caution"}
+LINES = {"ferry", "pier", "tss_lane", "tss_line"}
 ROAD_MIN = [0, 9, 10, 12, 13, 14, 14]
 
 def big(a):  # stesso test dell'app: lago/laguna oltre ~5 km

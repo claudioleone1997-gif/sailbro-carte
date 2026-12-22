@@ -1,0 +1,35 @@
+name: Oggetti OpenSeaMap
+
+# Aggiunge alla carta già pubblicata, senza ricalcolarla, gli oggetti nautici di pipeline/seamarks.json (separazione
+# del traffico, piattaforme, piloti, altezze libere, livello degli scogli, fari a settori, segnalamenti mancanti) e rifà
+# i quadrati leggeri cambiati. Si lancia solo a mano. Pubblica con un commit normale sopra quello attuale: per tornare
+# indietro basta annullare quel commit nel ramo gh-pages.
+on:
+  workflow_dispatch:
+    inputs:
+      riquadro:
+        description: "W,S,E,N (prova: Stretto di Messina). Tutta la carta: 6.4,35.3,19.4,47.2"
+        default: "15,37.5,16.5,38.5"
+
+permissions:
+  contents: write
+
+concurrency: { group: carta, cancel-in-progress: false }
+
+jobs:
+  oggetti:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RIQUADRO: ${{ github.event.inputs.riquadro }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: gh-pages, path: site }
+      - run: pip install -q shapely numpy
+      - name: Applica e pubblica
+        run: |
+          python3 pipeline/seamarks.py site "$RIQUADRO" && python3 pipeline/lite.py site
+          cd site && git add -A && git diff --cached --stat | tail -15
+          git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
+          git diff --cached --quiet || { git commit -q -m "Carta: oggetti OpenSeaMap ($RIQUADRO)" && git push -q origin HEAD:gh-pages; }
