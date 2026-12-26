@@ -52,12 +52,28 @@ def path(model, d, t):
     r = d["reference_time"]
     return f"{BASE}/{model}/{r[:10].replace('-', '/')}/{r[11:13]}{r[14:16]}Z/{t.replace(':', '').replace('Z', '')}.om"
 
+def gauss_row(y, n=1280):
+    """Griglia gaussiana ridotta O1280 di ECMWF: (primo indice, numero di punti) della riga y da nord."""
+    k = y if y < n else 2 * n - 1 - y; before = 2 * y * (y + 9) if y < n else 2 * (2 * n * (n + 9)) // 1 - 2 * (2 * n - y) * (2 * n - y + 9)
+    return before, 20 + 4 * k
+
+def gauss(c, box, n=1280):
+    """Riporta la griglia gaussiana su righe regolari: interpola ogni riga in longitudine a 0,1°. Restituisce matrice, lat, lon."""
+    dy = 180 / (2 * n + .5); lat = lambda y: (n - y - .5) * dy
+    y0, y1 = max(0, int(n - .5 - (box[2] + .2) / dy)), min(2 * n - 1, int(n - .5 - (box[0] - .2) / dy) + 1)
+    a, z = gauss_row(y0, n)[0], sum(gauss_row(y1, n)); v = np.asarray(c[0:1, a:z], dtype="f4").reshape(-1)
+    lo = np.arange(box[1] - .2, box[3] + .25, .1); out = []
+    for y in range(y1, y0 - 1, -1):
+        s, m = gauss_row(y, n); r = v[s - a:s - a + m]; out.append(np.interp(lo, np.arange(m + 1) * 360 / m, np.append(r, r[0])))
+    return np.array(out, "f4"), np.array([lat(y) for y in range(y1, y0 - 1, -1)]), lo
+
 def read(model, d, t, names, box):
     """Campi `names` nell'area box=(sud, ovest, nord, est) con una cella di margine: {nome: matrice}, lat, lon."""
     fs = Blocks(); f = OmFileReader.from_fsspec(fs, path(model, d, t)); S, W, N, E = d["bbox"]; out = {}
     for n in names:
         try: c = f.get_child_by_name(n)
         except ValueError: continue  # alla prima ora della corsa mancano pioggia e raffiche
+        if c.shape == (1, 6599680): out[n], la, lo = gauss(c, box); continue
         ny, nx = c.shape[:2]
         dy, dx = (N - S) / (ny - 1), (E - W) / (nx - 1)
         i0, i1 = max(0, int((box[0] - S) / dy) - 1), min(ny, int((box[2] - S) / dy) + 3)

@@ -9,7 +9,7 @@ import json, os, sys, time, urllib.request
 import numpy as np
 from pacco import unpack
 
-MODELS = ("icon", "arome"); KEEP = 5 * 86400
+MODELS = ("icon", "arome", "ecmwf", "arpege", "gfs"); KEEP = 5 * 86400
 IDS = ("LIMJ LIMG LIMP LIPY LIPE LIPR LIPK LIPC LIPZ LIPQ LIPH LIRQ LIRP LIRJ LIRS LIRF LIRE LIRN LIRI LIRH LIBD LIBR LIBP LIBC LIBN LIBG LIBV LIBA "
        "LICA LICR LICT LICJ LICC LICZ LICG LICD LICB LIEO LIEE LIEA LFKJ LFKB LFKC LFKF LFMN LFTH LMML LDPL LDRI LDZD LDSP LDDU LJPZ LFMD").split()
 
@@ -57,7 +57,7 @@ def update(old, obs, now):
     for s, la, lo, e, u, v in obs:
         st[s] = [round(la, 3), round(lo, 3)]
         got = {m: p[str(e)] for m, p in fc.get(s, {}).items() if str(e) in p}
-        if len(got) < len(MODELS): # confronto alla pari: solo ore in cui ci sono entrambi (o l'unico che copre la zona)
+        if len(got) < len(MODELS): # confronto alla pari: solo ore in cui ci sono tutti quelli che coprono la zona
             if set(got) != set(fc.get(s, {})) or not got: continue
         err.setdefault(s, {})[str(e)] = {m: round(float(np.hypot(p[0] - u, p[1] - v)), 1) for m, p in got.items()}
     err = {s: x for s, h in err.items() if (x := {e: v for e, v in h.items() if now - int(e) < KEEP})}
