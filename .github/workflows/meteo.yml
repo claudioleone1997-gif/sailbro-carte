@@ -28,6 +28,9 @@ jobs:
         run: |
           curl -sfL -m 30 -o storia.json "https://raw.githubusercontent.com/${{ github.repository }}/meteo/storia.json" || echo '{}' > storia.json
           cd meteo && python3 voti.py ../uscita ../storia.json
+      - name: Fronti (analisi DWD)
+        continue-on-error: true
+        run: cd meteo && python3 fronti.py ../uscita
       - name: Pubblica nel ramo meteo (un solo commit, senza storia)
         run: |
           cp meteo/README.md uscita/
