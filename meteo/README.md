@@ -1,6 +1,6 @@
 # Pacchi meteo
 
-Previsioni per l'Italia preparate circa ogni 3 ore (un tentativo ogni ora, che si ferma se i dati hanno meno di 2 ore e mezza) per l'app (ramo `meteo`): vento ICON-2I e AROME HD a 0,025° (3 giorni), aria e mare a 0,1°,
+Previsioni per l'Italia preparate circa ogni 3 ore (un tentativo ogni 20 minuti, che si ferma se i dati hanno meno di 2 ore e mezza) per l'app (ramo `meteo`): vento ICON-2I e AROME HD a 0,025° (3 giorni), aria e mare a 0,1°,
 ECMWF IFS, ARPEGE Europa e GFS a 0,1° fino a 6 giorni.
 Formato dei file in `pacco.py`; ore, corse e copertura in `index.json`; errore recente dei modelli per stazione in `voti.json`.
 
