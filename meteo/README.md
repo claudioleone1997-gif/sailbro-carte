@@ -6,6 +6,9 @@ Formato dei file in `pacco.py`; ore, corse e copertura in `index.json`; errore r
 
 `volo/`: insieme per FlyBro da ICON-2I (79 ore): zero termico, vento a 850/700/500 hPa, T850, e le stime di FlyBro di dew point,
 ceiling, ghiaccio e turbolenza (`volo.py`). Se manca, i pacchi delle barche restano uguali.
+`q_icon/`, `q_arome/`, `q_arpege/`, `q_gfs/`, `q_ecmwf/`: insiemi «quota» per lo slider della quota di FlyBro (`quota.py`): vento,
+temperatura, umidità e quota vera di ogni livello di pressione da 1000 a 500 hPa, più il suolo (circa 46 MB in tutto).
+`terreno/`: terreno medio a 0,05° (da `terreno.npz`, fatto una volta con `terreno.py` dalle AWS Terrain Tiles). Se mancano, il resto non cambia.
 
 `fronti.json`: fronti al suolo ricavati dalla carta di analisi del Deutscher Wetterdienst (ogni 6 ore, elaborati).
 

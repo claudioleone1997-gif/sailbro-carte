@@ -34,7 +34,7 @@ jobs:
     needs: serve
     if: needs.serve.outputs.si == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,6 +45,10 @@ jobs:
       - name: Insieme volo (FlyBro)
         continue-on-error: true
         run: cd meteo && python3 volo.py ../uscita
+      - name: Insiemi quota (FlyBro, livelli in quota di ogni modello)
+        continue-on-error: true
+        timeout-minutes: 15
+        run: cd meteo && python3 quota.py ../uscita
       - name: Voti dei modelli
         continue-on-error: true
         run: |
