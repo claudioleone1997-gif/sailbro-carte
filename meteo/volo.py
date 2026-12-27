@@ -21,7 +21,9 @@ MODEL = "italia_meteo_arpae_icon_2i"
 STEP = .1
 FT = 3.28084
 LEVELS = [(925, 2500), (850, 5000), (700, 10000), (500, 18000)]  # hPa, quota tipica in ft
-FIELDS = [("z", 50), ("u8", .5), ("v8", .5), ("u7", .5), ("v7", .5), ("u5", .5), ("v5", .5), ("t8", .1), ("d", .1), ("c", 100), ("i", 1), ("il", 100), ("b", 1)]
+CODE = {925: "9", 850: "8", 700: "7", 500: "5"}  # suffisso dei campi per livello: 2.500 / 5.000 / 10.000 / 18.000 ft
+FIELDS = [("z", 50), ("u8", .5), ("v8", .5), ("u7", .5), ("v7", .5), ("u5", .5), ("v5", .5), ("t8", .1), ("d", .1), ("c", 100), ("i", 1), ("il", 100), ("b", 1),
+          ("u9", .5), ("v9", .5), ("t9", .1), ("t7", .1), ("t5", .1), *((f"i{c}", 1) for c in "9875"), *((f"b{c}", 1) for c in "9875")]
 SRC = "ItaliaMeteo-ARPAE ICON-2I; ceiling, ghiaccio, turbolenza e dew point stimati da FlyBro"
 
 
@@ -48,6 +50,27 @@ def icing(T, RH):
     return np.where(np.isfinite(T) & np.isfinite(RH), s, np.nan)
 
 
+def shear_levels(w):
+    """Shear (nodi ogni 1.000 ft) negli strati 925-850, 850-700, 700-500 hPa (spessori circa 2.300 / 5.000 / 8.000 ft)."""
+    return [np.hypot(w[b][0] - w[a][0], w[b][1] - w[a][1]) / th for a, b, th in ((925, 850, 2.3), (850, 700, 5), (700, 500, 8))]
+
+
+def shear_class(s):
+    return np.where(np.isfinite(s), np.select([s >= 9, s >= 6, s >= 4], [3, 2, 1], 0), np.nan)
+
+
+def gust_class(gust, mean):
+    d = gust - mean
+    return np.select([d >= 35, d >= 25, d >= 15], [3, 2, 1], 0)
+
+
+def turbulence_at(w, gust, mean):
+    """Per livello: lo shear più forte nello strato sotto e in quello sopra; a 925 hPa (2.500 ft) contano anche le raffiche al suolo."""
+    s = shear_levels(w)
+    return {925: np.fmax(shear_class(s[0]), gust_class(gust, mean)), 850: np.fmax(shear_class(s[0]), shear_class(s[1])),
+            700: np.fmax(shear_class(s[1]), shear_class(s[2])), 500: shear_class(s[2])}
+
+
 def turbulence(w, gust, mean):
     """Shear verticale (nodi ogni 1.000 ft) tra 850-700 e 700-500 hPa: 4 / 6 / 9 → 1 / 2 / 3.
     Al suolo, raffiche oltre il vento medio di 15 / 25 / 35 nodi → 1 / 2 / 3. Vale il più alto."""
@@ -65,27 +88,31 @@ def derive(src):
     """Dai campi del modello ai campi dell'insieme (stesse dimensioni: ore × righe × colonne)."""
     out = {"z": src["freezing_level_height"] * FT}
     w = {}
-    for p in (850, 700, 500):
+    for p in (925, 850, 700, 500):
         k = np.deg2rad(src[f"wind_direction_{p}hPa"]); s = src[f"wind_speed_{p}hPa"] * KN
         w[p] = (-s * np.sin(k), -s * np.cos(k))
-    for p, n in ((850, "8"), (700, "7"), (500, "5")):
+    for p, n in CODE.items():
         out["u" + n], out["v" + n] = w[p]
-    out["t8"] = src["temperature_850hPa"]
+        out["t" + n] = src[f"temperature_{p}hPa"]
     t2, rh2 = src["temperature_2m"], src["relative_humidity_2m"]
     out["d"] = dew_point(t2, rh2)
     out["c"] = ceiling(src["cloud_cover_low"], src["cloud_cover_mid"], t2, out["d"])
     sev = [icing(src[f"temperature_{p}hPa"], src[f"relative_humidity_{p}hPa"]) for p, _ in LEVELS]
     out["i"] = np.fmax.reduce(sev)
+    for (p, _), x in zip(LEVELS, sev):
+        out["i" + CODE[p]] = x
     low = np.full(sev[0].shape, np.nan, "f4")
     for (p, ft), s in reversed(list(zip(LEVELS, sev))):
         low = np.where(s >= 1, ft, low)
     out["il"] = low
     out["b"] = turbulence(w, src["g"], np.hypot(src["u"], src["v"]))
+    for p, x in turbulence_at(w, src["g"], np.hypot(src["u"], src["v"])).items():
+        out["b" + CODE[p]] = x
     return out
 
 
 NAMES = ["freezing_level_height", "temperature_2m", "relative_humidity_2m", "cloud_cover_low", "cloud_cover_mid", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m",
-         *(f"{v}_{p}hPa" for p in (850, 700, 500) for v in ("wind_speed", "wind_direction")),
+         *(f"{v}_{p}hPa" for p in (925, 850, 700, 500) for v in ("wind_speed", "wind_direction")),
          *(f"{v}_{p}hPa" for p, _ in LEVELS for v in ("temperature", "relative_humidity"))]
 
 
