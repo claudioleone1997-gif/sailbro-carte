@@ -1,0 +1,33 @@
+name: Avvistamenti di pesci
+
+# Avvistamenti reali delle 60 specie di SailBro (OBIS, GBIF) per il voto della pesca. Non tocca la carta: il risultato va in
+# data/avvistamenti.json su main (poi copiato nell'app). Si lancia a mano o quando cambia pipeline/sightings.py.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [pipeline/sightings.py]
+
+permissions:
+  contents: write
+
+concurrency: { group: avvistamenti, cancel-in-progress: false }
+
+jobs:
+  avvistamenti:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prove
+        run: pip install -q shapely pytest && cd pipeline && python3 -m pytest -q test_sightings.py
+      - name: Raccogli
+        run: |
+          curl -fsSL -o /tmp/land.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_land.geojson
+          python3 pipeline/sightings.py data/avvistamenti.json /tmp/land.geojson
+          ls -la data/avvistamenti.json; gzip -c data/avvistamenti.json | wc -c
+      - name: Salva
+        run: |
+          git config user.name "sailbro-carte-bot"; git config user.email "actions@users.noreply.github.com"
+          git add data/avvistamenti.json
+          git diff --cached --quiet || { git commit -q -m "Avvistamenti di pesci aggiornati (OBIS, GBIF)" && git pull -q --rebase origin main && git push -q; }
