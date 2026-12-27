@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       forza: { type: boolean, default: true, description: "Prepara anche se i dati pubblicati sono recenti" }
-  # GitHub salta spesso le partenze programmate: si prova ogni ora e ci si ferma subito se i dati hanno meno di 2 ore e mezza.
+  # GitHub salta spesso le partenze programmate: si prova ogni 20 minuti e ci si ferma subito se i dati hanno meno di 2 ore e mezza.
   schedule:
-    - cron: "17 * * * *"
+    - cron: "7,27,47 * * * *"
 
 permissions:
   contents: write
