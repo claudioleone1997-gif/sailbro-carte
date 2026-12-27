@@ -1,6 +1,6 @@
 name: Meteo
 
-# Prepara i pacchi meteo dell'app (vento ICON-2I e AROME HD, mare, aria) dai dati aperti di Open-Meteo e li pubblica nel ramo
+# Prepara i pacchi meteo dell'app (vento ICON-2I e AROME HD, mare, aria; «volo» per FlyBro) dai dati aperti di Open-Meteo e li pubblica nel ramo
 # «meteo»: un solo commit senza storia, sostituito a ogni corsa. Non tocca la carta (ramo gh-pages) né gli altri rami.
 on:
   workflow_dispatch: {}
@@ -23,6 +23,9 @@ jobs:
       - run: pip install -q -r meteo/requirements.txt
       - name: Pacchi
         run: cd meteo && python3 prepara.py ../uscita
+      - name: Insieme volo (FlyBro)
+        continue-on-error: true
+        run: cd meteo && python3 volo.py ../uscita
       - name: Voti dei modelli
         continue-on-error: true
         run: |
