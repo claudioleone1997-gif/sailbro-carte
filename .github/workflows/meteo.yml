@@ -3,17 +3,36 @@ name: Meteo
 # Prepara i pacchi meteo dell'app (vento ICON-2I e AROME HD, mare, aria; «volo» per FlyBro) dai dati aperti di Open-Meteo e li pubblica nel ramo
 # «meteo»: un solo commit senza storia, sostituito a ogni corsa. Non tocca la carta (ramo gh-pages) né gli altri rami.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      forza: { type: boolean, default: true, description: "Prepara anche se i dati pubblicati sono recenti" }
+  # GitHub salta spesso le partenze programmate: si prova ogni ora e ci si ferma subito se i dati hanno meno di 2 ore e mezza.
   schedule:
-    - cron: "17 1,4,7,10,13,16,19,22 * * *"
+    - cron: "17 * * * *"
 
 permissions:
   contents: write
 
-concurrency: { group: meteo, cancel-in-progress: true }
+concurrency: { group: meteo, cancel-in-progress: false }
 
 jobs:
+  serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: { si: "${{ steps.eta.outputs.si }}" }
+    steps:
+      - id: eta
+        env: { FORZA: "${{ github.event_name == 'workflow_dispatch' && inputs.forza }}" }
+        run: |
+          # Se l'indice non si legge, l'età risulta enorme e si prepara comunque.
+          quando=$(curl -sfL -m 30 "https://raw.githubusercontent.com/${{ github.repository }}/meteo/index.json?$RANDOM" | jq -r '.generated // 0 | floor' 2>/dev/null || echo 0)
+          eta=$(( ($(date +%s) - ${quando:-0}) / 60 ))
+          if [ "$FORZA" = true ] || [ "$eta" -ge 150 ]; then si=true; else si=false; fi
+          echo "si=$si" >> "$GITHUB_OUTPUT"; echo "dati di $eta minuti fa, forza=$FORZA → preparare: $si"
+
   meteo:
+    needs: serve
+    if: needs.serve.outputs.si == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
