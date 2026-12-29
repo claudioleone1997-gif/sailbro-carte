@@ -6,14 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       forza: { type: boolean, default: true, description: "Prepara anche se i dati pubblicati sono recenti" }
-  # GitHub salta spesso le partenze programmate: si prova ogni 20 minuti e ci si ferma subito se i dati hanno meno di 2 ore e mezza.
+  # La catena vera è il lavoro «dopo»: ogni corsa prenota la successiva. Le partenze programmate, che GitHub salta spesso, sono la
+  # riserva che la fa ripartire: si prova ogni 20 minuti e ci si ferma subito se i dati hanno meno di 2 ore e mezza.
   schedule:
     - cron: "7,27,47 * * * *"
 
 permissions:
   contents: write
-
-concurrency: { group: meteo, cancel-in-progress: false }
 
 jobs:
   serve:
@@ -33,6 +32,8 @@ jobs:
   meteo:
     needs: serve
     if: needs.serve.outputs.si == 'true'
+    # Qui e non sull'intera corsa: l'attesa di «dopo» non deve fermare le altre partenze.
+    concurrency: { group: meteo, cancel-in-progress: false }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -64,3 +65,24 @@ jobs:
           git config user.name sailbro-carte-bot && git config user.email actions@users.noreply.github.com
           git add -A && git commit -qm "Meteo $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" meteo
+
+  # Prenota la corsa successiva. L'attesa (165 minuti) è il «wait timer» dell'ambiente attesa-meteo, nelle impostazioni del progetto:
+  # non occupa nessun computer. Se il timer manca, il controllo sul tempo passato ferma la catena invece di farla girare a vuoto.
+  dopo:
+    needs: [serve, meteo]
+    if: ${{ !cancelled() }}
+    environment: attesa-meteo
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}", R: "${{ github.repository }}" }
+        run: |
+          inizio=$(gh api "repos/$R/actions/runs/${{ github.run_id }}" -q '.run_started_at | fromdate')
+          passati=$(( ($(date +%s) - inizio) / 60 ))
+          if [ "$passati" -lt 120 ]; then echo "::warning::Solo $passati minuti dall'inizio: manca il timer di attesa-meteo, non prenoto"; exit 0; fi
+          # Una catena sola: se nelle ultime 2 ore un'altra corsa è già stata prenotata, continua quella.
+          altre=$(gh api "repos/$R/actions/workflows/meteo.yml/runs?event=workflow_dispatch&per_page=10" -q '[.workflow_runs[] | select((now - (.created_at | fromdate)) < 7200)] | length')
+          if [ "$altre" -gt 0 ]; then echo "C'è già un'altra corsa prenotata"; exit 0; fi
+          gh api -X POST "repos/$R/actions/workflows/meteo.yml/dispatches" -f ref=main -F 'inputs[forza]=false'
+          echo "Prenotata la corsa successiva"
