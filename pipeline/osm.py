@@ -201,8 +201,8 @@ def handle(raw):
     elif st == "mooring": add("mooring", n=nm)
     elif st == "harbour" or t.get("leisure") == "marina" or t.get("harbour") == "yes":
         add("marina" if t.get("leisure") == "marina" or t.get("seamark:harbour:category") == "marina" else "harbour", n=nm)
-    elif st == "small_craft_facility" and re.search("slipway|boat_hoist", t.get("seamark:small_craft_facility:category") or ""): add("slipway", n=nm)  # varo e alaggio, non un porto
-    elif st == "small_craft_facility" and "fuel_station" in (t.get("seamark:small_craft_facility:category") or ""): add("fuel", n=nm)
+    elif st == "small_craft_facility" and re.fullmatch("((slipway|boat_hoist);?)+", (t.get("seamark:small_craft_facility:category") or "").replace(" ", "")): add("slipway", n=nm)  # varo e alaggio, non un porto
+    elif st == "small_craft_facility" and t.get("seamark:small_craft_facility:category") == "fuel_station": add("fuel", n=nm)
     elif st == "small_craft_facility": add("marina", n=nm)
     elif st == "fuel_station" or t.get("waterway") == "fuel" or (t.get("amenity") == "fuel" and (t.get("boat") == "yes" or t.get("fuel:boat") == "yes")): add("fuel", n=nm)
     elif t.get("leisure") == "slipway": add("slipway")
