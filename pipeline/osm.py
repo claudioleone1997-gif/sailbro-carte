@@ -203,7 +203,7 @@ def handle(raw):
         add("marina" if t.get("leisure") == "marina" or t.get("seamark:harbour:category") == "marina" else "harbour", n=nm)
     elif st == "small_craft_facility" and re.fullmatch("((slipway|boat_hoist);?)+", (t.get("seamark:small_craft_facility:category") or "").replace(" ", "")): add("slipway", n=nm)  # varo e alaggio, non un porto
     elif st == "small_craft_facility" and t.get("seamark:small_craft_facility:category") == "fuel_station": add("fuel", n=nm)
-    elif st == "small_craft_facility": add("marina", n=nm)
+    elif st == "small_craft_facility": add("marina", n=nm, t=t.get("seamark:small_craft_facility:category"))  # l'app sceglie il simbolo dalla categoria
     elif st == "fuel_station" or t.get("waterway") == "fuel" or (t.get("amenity") == "fuel" and (t.get("boat") == "yes" or t.get("fuel:boat") == "yes")): add("fuel", n=nm)
     elif t.get("leisure") == "slipway": add("slipway")
     elif t.get("amenity") == "ferry_terminal": add("ferry", n=nm)
