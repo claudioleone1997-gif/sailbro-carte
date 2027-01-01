@@ -1,0 +1,31 @@
+name: Rilievo
+
+# Ombre del fondale per lo strato Pesca di SailBro (vedi rilievo/LEGGIMI.md), nel ramo «rilievo» (un solo commit senza storia). Solo a mano:
+# i fondali cambiano una volta ogni due anni. Non tocca la carta, il meteo né l'acqua.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: { group: rilievo, cancel-in-progress: false }
+
+jobs:
+  rilievo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: rilievo/requirements.txt }
+      - run: pip install -q -r rilievo/requirements.txt && cd rilievo && python3 test_rilievo.py
+      - run: curl -sfL -o manifest.json "https://raw.githubusercontent.com/${{ github.repository }}/gh-pages/manifest.json" && python3 rilievo/fonti.py manifest.json dati
+      - run: python3 rilievo/hr.py dati/hrz dati/hr && PROCESSI=2 python3 rilievo/rilievo.py dati manifest.json uscita
+      - name: Controlla
+        run: test "$(jq '.cells | length' uscita/index.json)" -ge 440 && test "$(jq '.lo | length' uscita/index.json)" -ge 36
+      - name: Pubblica nel ramo rilievo
+        run: |
+          cp rilievo/LEGGIMI.md uscita/README.md && cd uscita && git init -q -b rilievo
+          git config user.name sailbro-carte-bot && git config user.email actions@users.noreply.github.com
+          git add -A && git commit -qm "Rilievo $(date -u +%Y-%m-%d)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" rilievo

@@ -1,0 +1,5 @@
+numpy==2.6.0
+scipy==1.18.1
+pandas==3.1.2
+pillow==13.0.0
+pyproj==3.8.0
