@@ -1,0 +1,49 @@
+name: Acqua
+
+# Confini d'acqua dalla clorofilla (Copernicus Marine) per il voto Pesca di SailBro: una volta al giorno, nel ramo «acqua» (un solo commit
+# senza storia). Non tocca la carta né il meteo. Servono i segreti COPERNICUS_UTENTE e COPERNICUS_PASSWORD nelle impostazioni del progetto.
+on:
+  workflow_dispatch:
+  # Più partenze perché GitHub ne salta: se i dati sono già di oggi, con la foto di ieri, ci si ferma subito.
+  schedule:
+    - cron: "23 1,5,9,13,17 * * *"
+
+permissions:
+  contents: write
+
+concurrency: { group: acqua, cancel-in-progress: false }
+
+jobs:
+  acqua:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - id: eta
+        run: |
+          oggi=$(( $(date +%s) / 86400 ))
+          stato=$(curl -sfL -m 30 "https://raw.githubusercontent.com/${{ github.repository }}/acqua/index.json?$RANDOM" | jq -r '"\((.t0 // 0) / 86400 | floor) \((.seen // 0) / 86400 | floor)"' 2>/dev/null || echo "0 0")
+          set -- $stato; if [ "$1" = "$oggi" ] && [ "$2" -ge $((oggi - 1)) ] && [ "${{ github.event_name }}" = schedule ]; then si=false; else si=true; fi
+          echo "si=$si" >> "$GITHUB_OUTPUT"; echo "pubblicato per il giorno $1, foto del $2, oggi $oggi → preparare: $si"
+      - if: steps.eta.outputs.si == 'true'
+        uses: actions/checkout@v4
+      - if: steps.eta.outputs.si == 'true'
+        uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: meteo/requirements-acqua.txt }
+      - if: steps.eta.outputs.si == 'true'
+        run: pip install -q -r meteo/requirements-acqua.txt && cd meteo && python3 test_acqua.py
+      - if: steps.eta.outputs.si == 'true'
+        name: Scarica e calcola
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUS_UTENTE }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUS_PASSWORD }}
+        run: |
+          if [ -z "$COPERNICUSMARINE_SERVICE_USERNAME" ]; then echo "::error::Mancano i segreti COPERNICUS_UTENTE e COPERNICUS_PASSWORD"; exit 1; fi
+          cd meteo && python3 acqua.py ../uscita
+      - if: steps.eta.outputs.si == 'true'
+        name: Pubblica nel ramo acqua
+        run: |
+          printf '# Confini d’acqua per SailBro\n\nGenerated using E.U. Copernicus Marine Service Information; https://doi.org/10.48670/moi-00297, https://doi.org/10.48670/moi-00298, https://doi.org/10.48670/mds-00358\n\nNon adatto alla navigazione.\n' > uscita/README.md
+          cd uscita && git init -q -b acqua
+          git config user.name sailbro-carte-bot && git config user.email actions@users.noreply.github.com
+          git add -A && git commit -qm "Acqua $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" acqua
